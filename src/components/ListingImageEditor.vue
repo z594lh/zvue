@@ -41,7 +41,10 @@
           </div>
         </div>
         <div v-loading="!!uploads[card.position]" :element-loading-text="uploadProgress[card.position] || '上传中'" class="card-visual">
-          <el-image v-if="displayPreview(card)" :src="displayPreview(card)" :preview-src-list="[displayPreview(card)]" fit="contain" preview-teleported loading="lazy" class="image-preview" :alt="positionLabel(card.position)"><template #error><div class="image-placeholder"><el-icon><Picture /></el-icon><span>预览暂不可用</span></div></template></el-image>
+          <el-image v-if="displayPreview(card)" :key="`${displayPreview(card)}:${previewRetries[card.position] || 0}`" :src="displayPreview(card)" :preview-src-list="[displayPreview(card)]" fit="contain" preview-teleported loading="eager" class="image-preview" :alt="positionLabel(card.position)">
+            <template #placeholder><div class="image-placeholder"><el-icon class="is-loading"><Loading /></el-icon><span>正在加载小图…</span></div></template>
+            <template #error><div class="image-placeholder"><el-icon><Picture /></el-icon><span>小图加载失败</span><el-button text type="primary" size="small" @click.stop="previewRetries[card.position] = (previewRetries[card.position] || 0) + 1">重试预览</el-button></div></template>
+          </el-image>
           <button v-else-if="editing && !card.url && !locked && card.editable" type="button" class="empty-slot" :disabled="busy || !ready" :aria-label="`上传${positionLabel(card.position)}`" @click="choose(slotIndex(card))"><el-icon><Plus /></el-icon><strong>{{ isChanged(card.position) ? '已移除，可重新上传' : '添加图片' }}</strong><span>{{ positionLabel(card.position) }}</span></button>
           <div v-else class="image-placeholder"><el-icon><Picture /></el-icon><span>{{ card.url ? '原图按需查看' : '暂无图片' }}</span></div>
           <span v-if="editing && !locked && isChanged(card.position)" class="draft-badge">{{ card.url ? '未保存' : '待移除' }}</span>
@@ -91,6 +94,7 @@ import { ElMessage } from 'element-plus'
 import { ArrowLeft, ArrowRight, Delete, Edit, InfoFilled, Loading, Picture, Plus, Rank, Refresh, RefreshLeft, TopRight, UploadFilled } from '@element-plus/icons-vue'
 import { getAmazonListingImages, submitAmazonListingImages, verifyAmazonListingImages, getAmazonCatalogImages } from '@/services/api'
 import { uploadListingImage } from '@/services/amazon/listingImageUpload'
+import { listingPreviewUrl } from '@/utils/amazon/listingImages'
 
 const props = defineProps({ shopId: { type: [Number, String], required: true }, sku: { type: String, required: true }, initialImages: { type: Array, default: () => [] } })
 const emit = defineEmits(['updated', 'busy'])
@@ -98,6 +102,7 @@ const positions = ['MAIN', ...Array.from({ length: 8 }, (_, i) => `PT${String(i 
 const editing = ref(false), snapshot = ref(null), cards = ref([]), loading = ref(false), sending = ref(false), verifying = ref(false), catalogLoading = ref(false)
 const uploads = reactive({}), uploadErrors = reactive({}), files = new Map(), blobs = new Set(), fileInput = ref(null), chosenIndex = ref(-1), dragIndex = ref(null)
 const uploadProgress = reactive({})
+const previewRetries = reactive({})
 const error = ref(''), issues = ref([]), result = ref(null), unknown = ref(false), token = ref(''), submissionId = ref(''), catalog = ref(null)
 const historyWarning = ref('')
 const catalogOpen = ref(false), fileDragOver = ref(false), dragOverIndex = ref(null), batch = ref(null)
@@ -145,14 +150,12 @@ function initialCards() {
   })
 }
 function smallPreview(url) {
-  if (!url) return null
-  if (url.includes('/amazon/listing/images/managed/') && /\/original\.(jpg|png)$/.test(url)) return url.replace(/\/original\.(jpg|png)$/, '/preview.jpg')
-  return url.includes('.aliyuncs.com/') ? null : url.startsWith('https://') ? url : null
+  return listingPreviewUrl(url)
 }
 function isChanged(position) { return !!snapshot.value && cards.value.find(card => card.position === position)?.url !== snapshot.value.slots.find(card => card.position === position)?.url }
 function displayPreview(card) {
   const item = result.value?.positions?.find(row => row.position === card.position)
-  return item?.content_comparison?.matched ? item.actual_url : card.local_preview || card.preview_url
+  return item?.content_comparison?.matched ? smallPreview(item.actual_url) : card.local_preview || smallPreview(card.preview_url || card.url)
 }
 function cardNote(card) {
   if (!card.editable) return '多实例或复杂图片配置，本版只读，请在Amazon核对'
