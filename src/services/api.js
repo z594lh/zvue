@@ -1112,14 +1112,10 @@ export const getAmazonListingSpApi = (sku, shop_id, included_data = 'summaries,a
 };
 
 /**
- * 上传 Listing 图片到 OSS
- * @param {FormData} formData 包含 image、shop_id、sku、position
+ * Listing图片直传准备与确认；大文件由独立OSS客户端上传。
  */
-export const uploadAmazonListingImage = (formData) => {
-  return api.post('/amazon/listings/upload-image', formData, {
-    headers: { 'Content-Type': 'multipart/form-data' }, timeout: 90000
-  });
-};
+export const prepareAmazonListingImageUpload = data => api.post('/amazon/listings/upload-image/prepare', data, { timeout: 20000 });
+export const completeAmazonListingImageUpload = data => api.post('/amazon/listings/upload-image/complete', data, { timeout: 45000 });
 
 export const getAmazonListingImages = (sku, shop_id) => api.get(`/amazon/listings/${encodeURIComponent(sku)}/image-editor`, { params: { shop_id }, timeout: 90000 });
 // 仅查询本地ERP修改历史，不触发Amazon同步或重发修改。

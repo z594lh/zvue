@@ -40,7 +40,7 @@
             <el-tooltip v-if="editing && !locked && card.url && card.editable" content="拖动交换位置" placement="top"><button type="button" class="icon-action drag-handle" :draggable="!busy" :disabled="busy" :aria-label="`拖动${positionLabel(card.position)}`" @dragstart="startDrag($event, slotIndex(card))" @dragend="endDrag"><el-icon><Rank /></el-icon></button></el-tooltip>
           </div>
         </div>
-        <div v-loading="!!uploads[card.position]" element-loading-text="上传中" class="card-visual">
+        <div v-loading="!!uploads[card.position]" :element-loading-text="uploadProgress[card.position] || '上传中'" class="card-visual">
           <el-image v-if="displayPreview(card)" :src="displayPreview(card)" :preview-src-list="[displayPreview(card)]" fit="contain" preview-teleported loading="lazy" class="image-preview" :alt="positionLabel(card.position)"><template #error><div class="image-placeholder"><el-icon><Picture /></el-icon><span>预览暂不可用</span></div></template></el-image>
           <button v-else-if="editing && !card.url && !locked && card.editable" type="button" class="empty-slot" :disabled="busy || !ready" :aria-label="`上传${positionLabel(card.position)}`" @click="choose(slotIndex(card))"><el-icon><Plus /></el-icon><strong>{{ isChanged(card.position) ? '已移除，可重新上传' : '添加图片' }}</strong><span>{{ positionLabel(card.position) }}</span></button>
           <div v-else class="image-placeholder"><el-icon><Picture /></el-icon><span>{{ card.url ? '原图按需查看' : '暂无图片' }}</span></div>
@@ -89,13 +89,15 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import FeatureGuidePopover from './FeatureGuidePopover.vue'
 import { ElMessage } from 'element-plus'
 import { ArrowLeft, ArrowRight, Delete, Edit, InfoFilled, Loading, Picture, Plus, Rank, Refresh, RefreshLeft, TopRight, UploadFilled } from '@element-plus/icons-vue'
-import { getAmazonListingImages, submitAmazonListingImages, verifyAmazonListingImages, getAmazonCatalogImages, uploadAmazonListingImage } from '@/services/api'
+import { getAmazonListingImages, submitAmazonListingImages, verifyAmazonListingImages, getAmazonCatalogImages } from '@/services/api'
+import { uploadListingImage } from '@/services/amazon/listingImageUpload'
 
 const props = defineProps({ shopId: { type: [Number, String], required: true }, sku: { type: String, required: true }, initialImages: { type: Array, default: () => [] } })
 const emit = defineEmits(['updated', 'busy'])
 const positions = ['MAIN', ...Array.from({ length: 8 }, (_, i) => `PT${String(i + 1).padStart(2, '0')}`)]
 const editing = ref(false), snapshot = ref(null), cards = ref([]), loading = ref(false), sending = ref(false), verifying = ref(false), catalogLoading = ref(false)
 const uploads = reactive({}), uploadErrors = reactive({}), files = new Map(), blobs = new Set(), fileInput = ref(null), chosenIndex = ref(-1), dragIndex = ref(null)
+const uploadProgress = reactive({})
 const error = ref(''), issues = ref([]), result = ref(null), unknown = ref(false), token = ref(''), submissionId = ref(''), catalog = ref(null)
 const historyWarning = ref('')
 const catalogOpen = ref(false), fileDragOver = ref(false), dragOverIndex = ref(null), batch = ref(null)
@@ -224,11 +226,10 @@ async function upload(file, index) {
   uploads[position] = true; uploadErrors[position] = ''; files.set(position, file); emit('busy', true)
   const preview = URL.createObjectURL(file); blobs.add(preview)
   try {
-    const form = new FormData(); form.append('image', file); form.append('shop_id', props.shopId); form.append('sku', props.sku); form.append('position', position)
-    const response = await uploadAmazonListingImage(form)
-    if (!disposed) cards.value[index] = { position, editable: true, ...response.data.data, local_preview: preview }
-  } catch (err) { if (!disposed) uploadErrors[position] = err.response?.data?.message || '上传未完成，请核对后手动重试' }
-  finally { uploads[position] = false; emit('busy', Object.values(uploads).some(Boolean) || sending.value || !!batch.value) }
+    const asset = await uploadListingImage(file, { shop_id: props.shopId, sku: props.sku, position }, text => { if (!disposed) uploadProgress[position] = text })
+    if (!disposed) cards.value[index] = { position, editable: true, ...asset, local_preview: preview }
+  } catch (err) { if (!disposed) uploadErrors[position] = err.response?.data?.message || err.message || '上传未完成，请核对后手动重试' }
+  finally { uploads[position] = false; delete uploadProgress[position]; emit('busy', Object.values(uploads).some(Boolean) || sending.value || !!batch.value) }
 }
 async function retry(index) { const file = files.get(positions[index]); if (file) await upload(file, index) }
 function canSwap(first, second) {
