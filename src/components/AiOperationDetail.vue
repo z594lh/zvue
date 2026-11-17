@@ -6,6 +6,9 @@
       <header class="detail-summary"><div><strong>{{ detail.managed.asin }} · {{ detail.run.run_date }}</strong><p>{{ source==='human'?'人工生成方案 · 确认后执行':'每日自动优化执行' }} · 北京时间任务日 · 报告截至 {{ detail.run.report_date }} · 记录 #{{ detail.run.id }}</p></div><el-button :loading="loading" @click="loadDetail">刷新详情</el-button></header>
       <el-alert v-if="detail.run.audit_context" :title="`执行人：${detail.run.audit_context.executor.name}（AI运营） · ${detail.run.trigger_source==='scheduled'?'授权启用人':'人工发起人'}：${detail.run.audit_context.initiated_by.name}`" type="info" :closable="false" style="margin-bottom:16px" />
       <el-alert v-if="detail.plan?.status!=='ready'" :title="detail.run.message" type="warning" :closable="false" />
+      <el-alert v-if="detail.plan?.usage?.memory?.limited"
+        :title="`本次使用有限的会话记忆，有 ${detail.plan.usage.memory.omitted_turns} 组未压缩问答未纳入分析${detail.plan.usage.memory.summary_omitted ? '，上次摘要也超出预算' : ''}。原文可在会话中查看。`"
+        type="warning" :closable="false" style="margin-top:8px" />
       <el-tabs v-model="tab" class="detail-tabs">
         <el-tab-pane :label="`本次改动（${detail.run.summary.change_count || 0}）`" name="changes" lazy><AiOperationChanges v-if="detail.plan" :plan="detail.plan" /></el-tab-pane>
         <el-tab-pane label="往期改动待观察" name="observations" lazy><AiOperationObservations :detail="detail" /></el-tab-pane>
