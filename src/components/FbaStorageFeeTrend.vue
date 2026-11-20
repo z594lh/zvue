@@ -2,8 +2,8 @@
   <section class="storage-trend" v-loading="loading">
     <div class="trend-heading">
       <div>
-        <h2>近一年仓储费趋势</h2>
-        <span class="trend-note">{{ rangeText }} · 全店汇总，不受下方筛选影响</span>
+        <h2>{{ sourceData ? '月度仓储费趋势' : '近一年仓储费趋势' }}</h2>
+        <span class="trend-note">{{ rangeText }}{{ sourceData ? '' : ' · 全店汇总' }}</span>
       </div>
       <el-select v-if="data.series.length > 1" v-model="currency" :empty-values="[null, undefined]" size="small" style="width:140px" aria-label="图表币种">
         <el-option v-for="item in data.series" :key="item.currency" :value="item.currency" :label="item.currency || '未标明币种'" />
@@ -26,7 +26,7 @@ import { CanvasRenderer } from 'echarts/renderers'
 import { getFbaStorageFeeMonthlyTrend } from '@/services/api'
 
 use([BarChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer])
-const props = defineProps({ shopId: [Number, String], refreshKey: { type: Number, default: 0 } })
+const props = defineProps({ shopId: [Number, String], refreshKey: { type: Number, default: 0 }, sourceData: { type: Object, default: null } })
 const chartElement = ref(null)
 const loading = ref(false)
 const error = ref('')
@@ -74,6 +74,13 @@ const fetchTrend = async () => {
   error.value = ''
   loading.value = !!shop
   if (!shop) return
+  if (props.sourceData) {
+    data.value = props.sourceData
+    if (!data.value.series.some(item => item.currency === currency.value)) currency.value = data.value.series[0]?.currency || ''
+    loading.value = false
+    render()
+    return
+  }
   try {
     const response = await getFbaStorageFeeMonthlyTrend({ shop_id: shop })
     if (!active || ticket !== sequence) return
@@ -88,6 +95,7 @@ const fetchTrend = async () => {
   }
 }
 watch(currency, render)
+watch(() => props.sourceData, fetchTrend)
 watch(() => [props.shopId, props.refreshKey], fetchTrend)
 const start = () => { if (!active) { active = true; fetchTrend() } }
 const stop = () => { active = false; sequence++; loading.value = false; dispose() }

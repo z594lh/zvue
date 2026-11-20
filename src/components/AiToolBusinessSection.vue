@@ -44,6 +44,21 @@
         <p v-if="rows.some(r=>r.total_objects!=null)" class="empty-note">上表为各报告汇总；对象总数与归档数量见每条“完整记录”，并非所有投放 / 搜索词明细。</p>
       </template>
 
+      <template v-else-if="module.tool==='read_storage_fees' && data.result_type === 'native_estimate'">
+        <p class="source-note">亚马逊原生滚动估算 · {{ data.scope === 'shop' ? '店铺报告覆盖小计' : '当前ASIN' }}，不是指定自然月账单。</p>
+        <el-table :data="pageRows" border><el-table-column v-if="data.scope !== 'shop'" prop="seller_sku" label="SKU" min-width="160" /><el-table-column prop="snapshot_date" label="报告日期" min-width="120" /><el-table-column prop="currency" label="币种" width="90" /><el-table-column prop="amount" label="原生估算" min-width="130" /><el-table-column prop="reason" label="资料状态" min-width="160"><template #default="{row}">{{ row.reason || (row.stale ? '已过期，仅供参考' : '已提供') }}</template></el-table-column></el-table>
+      </template>
+      <template v-else-if="module.tool==='read_storage_fees'">
+        <p class="source-note">{{ data.scope === 'shop' ? '当前店铺汇总' : '当前ASIN' }} · 冻结于 {{ data.as_of || '未提供' }}；下表只展示本次返回月份。</p>
+        <el-table :data="pageRows" border>
+          <el-table-column prop="month" label="月份" width="105" />
+          <el-table-column label="月均库存" min-width="115" align="right"><template #default="{row}">{{ row.average_quantity == null ? '—' : Number(row.average_quantity).toLocaleString() }}</template></el-table-column>
+          <el-table-column label="仓储费" min-width="135" align="right"><template #default="{row}"><FeeAmounts :fees="row.fees" field="storage_fee" /></template></el-table-column>
+          <el-table-column label="抵扣" min-width="120" align="right"><template #default="{row}"><FeeAmounts :fees="row.fees" field="incentive_fee" /></template></el-table-column>
+          <el-table-column label="净仓储费" min-width="135" align="right"><template #default="{row}"><FeeAmounts :fees="row.fees" /></template></el-table-column>
+          <el-table-column label="超龄费" min-width="120" align="right"><template #default="{row}"><FeeAmounts :fees="row.aged_fees" field="amount" /></template></el-table-column>
+        </el-table>
+      </template>
       <template v-else-if="module.tool==='read_competitors'">
         <p class="warning-note">仅显示本次工具返回的绑定竞品；销量是父体所有跟卖的预测量，不是本店销量。报告采集日与经营报表截止日分别查看，缺失不补0。</p>
         <p v-if="!rows.length && !failed" class="empty-note">本次冻结资料中没有绑定竞品记录。</p>
@@ -102,6 +117,7 @@ import { spriteStates } from '@/utils/sellersprite'
 import { actualWindows,fieldLabel,formatValue,matrixRows,moduleState,periodAt,pretty,readableNote,reportKind,rowCurrency } from '@/utils/aiToolData'
 import AiToolValue from './AiToolValue.vue'
 import AiToolTable from './AiToolTable.vue'
+import FeeAmounts from './reports/storage-fees/FeeAmounts.vue'
 const props=defineProps({module:{type:Object,required:true},currency:{type:String,default:''},time:{type:Object,default:()=>({})},mode:{type:String,default:''}})
 const window=ref(''),selectedSku=ref(0),adKind=ref(''),metricGroup=ref('effect'),page=ref(1)
 const data=computed(()=>props.module.data),rows=computed(()=>Array.isArray(data.value?.rows)?data.value.rows:[])
