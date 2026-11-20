@@ -5,7 +5,7 @@
     <el-empty v-if="!observations.length" description="暂无已确认修改进入观察周期" />
     <article v-for="item in observations" :key="item.execution_id" class="memory-observation">
       <header class="observation-heading"><div><span class="change-date">{{ item.changed_on || '日期待核对' }}</span><strong>{{ item.label }}</strong></div></header>
-      <div class="observation-status"><el-tag class="phase-tag" :type="item.phase==='ready_review'?'success':item.phase==='observing' && item.remaining_days>0?'primary':'warning'" effect="dark">{{ phaseName(item) }}</el-tag><el-tag v-if="item.newly_confirmed" type="info" effect="plain">本次新增</el-tag></div>
+      <div class="observation-status"><el-tag class="phase-tag" :type="item.phase==='ready_review'?'success':item.phase==='observing' && item.remaining_days>0?'primary':'warning'" effect="dark">{{ phaseName(item) }}</el-tag><el-tooltip v-if="item.phase==='ready_review' && (item.data_complete===false || item.post_evidence?.ready===false)" content="可基于已有资料复评，结论需说明缺失日期、指标或快照及其影响。" placement="top"><el-tag type="warning" effect="plain">资料有缺口</el-tag></el-tooltip><el-tag v-if="item.newly_confirmed" type="info" effect="plain">本次新增</el-tag></div>
       <TextChangeDiff v-if="item.unit==='text_list'" :entries="diffEntries(item)" />
       <div v-else class="change-values"><span>修改前 <b>{{ item.before ?? '无数据' }}{{ item.unit==='percent'?'%':'' }}</b></span><span>→</span><span>修改后 <b>{{ item.after ?? '无数据' }}{{ item.unit==='percent'?'%':'' }}</b></span><small>{{ item.unit==='percent'?'广告位竞价加价比例':item.unit }}</small></div>
       <div class="observe-goal"><strong>观察 {{ item.duration_days }} 日 · {{ (item.observation_plan?.metrics || []).map(metricName).join('、') || '按原计划复评' }}</strong><p>{{ item.observation_plan?.hypothesis }}</p></div>
@@ -13,7 +13,7 @@
       <el-progress :percentage="Math.min(100,Math.round(item.elapsed_days/Math.max(1,item.duration_days)*100))" :show-text="false" :stroke-width="6" />
       <p class="progress-conclusion">{{ item.progress_note }}</p>
       <p v-if="item.current_assessment" class="progress-conclusion"><strong>本次AI观察结论：</strong>{{ item.current_assessment }}</p>
-      <p v-if="item.post_evidence?.observed_days!=null" class="observation-note">新报告已覆盖 {{ item.post_evidence.observed_days }} / {{ item.duration_days }} 天；当前值为已覆盖天数的小计，不是完整周期效果。</p>
+      <p v-if="item.post_evidence?.observed_days!=null" class="observation-note">新报告已覆盖 {{ item.post_evidence.observed_days }} / {{ item.duration_days }} 天；当前值为实际已报数据的小计，缺失日期不按0计算。</p>
       <div v-if="observationMetrics(item).length" class="metric-grid"><div v-for="metric in observationMetrics(item)" :key="metric.key" class="metric-item"><strong>{{ metricName(metric.key) }}</strong><span>改前近 {{ item.duration_days }} 日：{{ metricValue(metric.key,metric.before) }}</span><b>改后已报数据：{{ metricValue(metric.key,metric.after) }}</b></div></div>
       <p v-if="item.observation_plan?.metrics?.includes('net_profit') && item.post_evidence?.business_metrics?.net_profit==null && item.post_evidence?.metrics?.net_profit==null" class="observation-note">净利润尚无本项对应的改后区间值，不用滚动近7日利润代替完整观察结果。</p>
       <p v-if="item.post_evidence?.business?.sku" class="observation-note">经营观察：{{ item.post_evidence.business.sku }} · 改后报告覆盖 {{ item.post_evidence.business.observed_days }} / {{ item.duration_days }} 天 · {{ item.post_evidence.business.scope }}</p>

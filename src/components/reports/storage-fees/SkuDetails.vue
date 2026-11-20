@@ -9,7 +9,7 @@
     <el-alert v-if="error" :title="error" type="error" :closable="false" />
     <p class="note">月均库存来自当月费用报告；超龄收费数量来自该月超龄收费报告。</p>
     <div v-if="(data.currencies || []).length > 1" class="sort-currency">金额排序币种 <el-select v-model="skuCurrency" size="small" style="width:120px" @change="search"><el-option v-for="c in data.currencies" :key="c" :value="c" :label="c || '未知币种'" /></el-select></div>
-    <el-table :key="skuTableVersion" :data="data.rows || []" v-loading="loading" border @sort-change="skuSortChanged">
+    <el-table :key="skuTableVersion" :data="data.rows || []" :default-sort="defaultFeeSort" v-loading="loading" border @sort-change="skuSortChanged">
       <el-table-column label="SKU / 商品" min-width="240" fixed><template #default="{row}"><strong>{{ row.product_name || row.seller_sku }}</strong><div class="secondary">{{ row.seller_sku }}</div><div class="secondary">{{ row.asins.join(' / ') }}</div></template></el-table-column>
       <el-table-column label="月均库存" prop="average_quantity" sortable="custom" :sort-orders="storageSortOrders" width="120" align="right"><template #default="{row}">{{ count(row.average_quantity) }}</template></el-table-column>
       <el-table-column label="仓储费" prop="storage_fee" sortable="custom" :sort-orders="storageSortOrders" width="140" align="right"><template #default="{row}"><FeeAmounts :fees="row.fees" field="storage_fee" /></template></el-table-column>
@@ -26,7 +26,7 @@
     <el-alert v-if="warehouseError" :title="warehouseError" type="error" :closable="false" />
     <div class="warehouse-table-heading"><h3>仓库月费明细</h3><div class="warehouse-controls"><el-select v-if="warehouseCurrencies.length > 1" v-model="warehouseCurrency" size="small" style="width:155px" aria-label="仓库金额排序币种"><el-option v-for="c in warehouseCurrencies" :key="c" :value="c" :label="`${c || '未知币种'} · 金额排序`" /></el-select><el-button :icon="FullScreen" @click="warehouseFullscreen = !warehouseFullscreen">{{ warehouseFullscreen ? '退出全屏' : '全屏查看' }}</el-button></div></div>
     <TableScrollBridge :table="warehouseTable" :refresh-key="`${warehouseVisible}-${warehouseFullscreen}-${warehouse.rows?.length || 0}`" />
-    <el-table ref="warehouseTable" :key="warehouseTableVersion" :data="sortedWarehouses" v-loading="warehouseLoading" border :row-key="warehouseKey" @sort-change="warehouseSort = {prop: $event.prop, order: $event.order}" class="warehouse-fee-table" scrollbar-always-on>
+    <el-table ref="warehouseTable" :key="warehouseTableVersion" :data="sortedWarehouses" :default-sort="defaultFeeSort" v-loading="warehouseLoading" border :row-key="warehouseKey" @sort-change="warehouseSort = {prop: $event.prop, order: $event.order}" class="warehouse-fee-table" scrollbar-always-on>
       <el-table-column label="仓库信息" fixed="left"><el-table-column label="仓库 / 国家" width="120"><template #default="{row}"><strong>{{ row.warehouse || '未标明仓库' }}</strong><div class="secondary">{{ row.country_code || '—' }}</div></template></el-table-column><el-table-column prop="currency" label="币种" width="75" /></el-table-column>
       <el-table-column label="计费依据"><el-table-column v-for="col in basisColumns" :key="col.key" :prop="col.key" :label="col.label" sortable="custom" :sort-orders="storageSortOrders" min-width="145" align="right"><template #default="{row}">{{ amount(row[col.key]) }}<div v-if="col.key === 'volume' && row.volume_units" class="secondary">{{ row.volume_units }}</div></template></el-table-column></el-table-column>
       <el-table-column label="费用拆分"><el-table-column v-for="col in referenceColumns" :key="col.key" :prop="col.key" :label="col.label" sortable="custom" :sort-orders="storageSortOrders" min-width="175" align="right"><template #default="{row}">{{ amount(row[col.key]) }}</template></el-table-column></el-table-column>
@@ -50,7 +50,9 @@ const data = ref({}), error = ref(''), loading = ref(false)
 const warehouseVisible = ref(false), warehouse = ref({}), warehouseError = ref(''), warehouseLoading = ref(false), selectedSku = ref('')
 const skuTableVersion = ref(0), warehouseTableVersion = ref(0)
 const selectedProduct = ref(null), warehouseFullscreen = ref(false), warehouseTable = ref(null)
-const skuSort = ref({}), warehouseSort = ref({}), agedSort = ref({}), skuCurrency = ref(''), warehouseCurrency = ref('')
+const defaultFeeSort = {prop:'net_fee',order:'descending'}
+const skuSort = ref({...defaultFeeSort}), warehouseSort = ref({...defaultFeeSort}), agedSort = ref({}), skuCurrency = ref(''), warehouseCurrency = ref('')
+let skuCurrencyResolved = false
 const warehouseCurrencies = computed(() => storageCurrencies([...(warehouse.value.rows || []), ...(warehouse.value.aged_rows || [])]))
 watch(warehouseCurrencies, options => { if (!options.includes(warehouseCurrency.value)) warehouseCurrency.value = options[0] || '' })
 const sortedWarehouses = computed(() => sortStorageRows(warehouse.value.rows || [], warehouseSort.value, warehouseCurrency.value))
@@ -65,17 +67,18 @@ const amount = value => value == null ? '—' : Number(value).toLocaleString('en
 const count = value => value == null ? '—' : Number(value).toLocaleString()
 const message = e => e.response?.data?.message || '读取失败，请重试'
 async function load() {
-  const ticket = ++sequence; const requestedCurrency = skuCurrency.value; loading.value = true; error.value = ''; data.value = {currencies: data.value.currencies || []}
-  try { const response = await readStorageFees('skus', { shop_id: shopId.value, month: month.value, search: keyword.value, aged_only: agedOnly.value ? '1' : '', page: page.value, ...storageSortParams(skuSort.value, skuCurrency.value) }); if (ticket === sequence) { data.value = response.data.data; if (!(data.value.currencies || []).includes(skuCurrency.value)) skuCurrency.value = data.value.currencies?.[0] || ''; if (requestedCurrency !== skuCurrency.value && skuSort.value.order && ['storage_fee','incentive_fee','net_fee','aged_fee'].includes(skuSort.value.prop)) return load() } }
+  const ticket = ++sequence; const requestedCurrency = skuCurrency.value; const currencyResolved = skuCurrencyResolved; loading.value = true; error.value = ''; data.value = {currencies: data.value.currencies || []}
+  // 首次先取得真实币种，再由后端对完整SKU结果排序后分页，避免多币种默认排序报错。
+  try { const response = await readStorageFees('skus', { shop_id: shopId.value, month: month.value, search: keyword.value, aged_only: agedOnly.value ? '1' : '', page: page.value, ...(currencyResolved ? storageSortParams(skuSort.value, skuCurrency.value) : {}) }); if (ticket === sequence) { data.value = response.data.data; if (!(data.value.currencies || []).includes(skuCurrency.value)) skuCurrency.value = data.value.currencies?.[0] || ''; skuCurrencyResolved = true; if ((!currencyResolved || requestedCurrency !== skuCurrency.value) && skuSort.value.order && ['storage_fee','incentive_fee','net_fee','aged_fee'].includes(skuSort.value.prop)) return load() } }
   catch (e) { if (ticket === sequence) error.value = message(e) }
   finally { if (ticket === sequence) loading.value = false }
 }
-function changeMonth() { skuSort.value = {}; skuCurrency.value = ''; skuTableVersion.value++; search() }
+function changeMonth() { skuSort.value = {...defaultFeeSort}; skuCurrency.value = ''; skuCurrencyResolved = false; skuTableVersion.value++; search() }
 function search() { page.value = 1; warehouseVisible.value = false; warehouseSequence++; load() }
-function open(shop, value) { close(); skuTableVersion.value++; shopId.value = shop; month.value = value; agedOnly.value = false; keyword.value = ''; skuSort.value = {}; skuCurrency.value = ''; page.value = 1; visible.value = true; load() }
+function open(shop, value) { close(); skuTableVersion.value++; shopId.value = shop; month.value = value; agedOnly.value = false; keyword.value = ''; skuSort.value = {...defaultFeeSort}; skuCurrency.value = ''; skuCurrencyResolved = false; page.value = 1; visible.value = true; load() }
 async function openWarehouse(row) {
   const ticket = ++warehouseSequence; warehouseTableVersion.value++; selectedSku.value = row.seller_sku; warehouseVisible.value = true; warehouse.value = {}; warehouseError.value = ''; warehouseLoading.value = true
-  selectedProduct.value = { product_name: row.product_name, asins: [...(row.asins || [])] }; warehouseSort.value = {}; agedSort.value = {}; warehouseFullscreen.value = false
+  selectedProduct.value = { product_name: row.product_name, asins: [...(row.asins || [])] }; warehouseSort.value = {...defaultFeeSort}; agedSort.value = {}; warehouseFullscreen.value = false
   try { const response = await readStorageFees('warehouses', { shop_id: shopId.value, month: month.value, seller_sku: row.seller_sku }); if (ticket === warehouseSequence) warehouse.value = response.data.data }
   catch (e) { if (ticket === warehouseSequence) warehouseError.value = message(e) }
   finally { if (ticket === warehouseSequence) warehouseLoading.value = false }
