@@ -121,37 +121,24 @@
     <!-- 数据表格 -->
     <div class="table-card">
       <el-table
+        class="listing-table"
         :data="listings"
         v-loading="loading"
         style="width: 100%"
         height="calc(100vh - 340px)"
         :row-class-name="getRowClassName"
-        :header-cell-style="{background:'#f8f9fa',color:'#555',fontWeight:600,textAlign:'center'}"
+        :header-cell-style="{background:'#f8f9fa',color:'#555',fontWeight:600}"
         :cell-style="{padding:'10px 0'}"
       >
-        <el-table-column label="店铺名称" width="140" show-overflow-tooltip fixed="left">
+        <el-table-column label="店铺名称" width="110" align="center" show-overflow-tooltip fixed="left">
           <template #default>
             <el-tag size="small" effect="plain" type="info">{{ getShopName(selectedShopId) || '-' }}</el-tag>
           </template>
         </el-table-column>
 
-        <el-table-column label="主图" width="80" align="center">
+        <el-table-column prop="sku" label="SKU" width="175" align="center" show-overflow-tooltip fixed="left">
           <template #default="scope">
-            <el-image
-              v-if="scope.row.main_image_url"
-              :src="scope.row.main_image_url"
-              :preview-src-list="[scope.row.main_image_url]"
-              preview-teleported
-              fit="cover"
-              class="product-thumb-small"
-            />
-            <div v-else class="thumb-placeholder-small"><el-icon><Picture /></el-icon></div>
-          </template>
-        </el-table-column>
-
-        <el-table-column prop="sku" label="SKU" width="175" show-overflow-tooltip fixed="left">
-          <template #default="scope">
-            <div style="display:flex;align-items:center;gap:4px;">
+            <div class="listing-sku-cell">
               <span style="font-family:monospace;font-size:13px;font-weight:500;color:#1a1a2e;">{{ scope.row.sku }}</span>
               <el-tooltip content="复制" placement="top">
                 <el-icon style="cursor:pointer;color:#909399;flex-shrink:0;" @click="copyText(scope.row.sku)"><DocumentCopy /></el-icon>
@@ -202,23 +189,34 @@
           </template>
         </el-table-column>
 
-        <el-table-column prop="asin" label="ASIN" width="145">
+        <el-table-column label="主图" width="80" align="center">
           <template #default="scope">
-            <a
-              v-if="scope.row.asin && scope.row.marketplace_id"
-              :href="`https://${getMarketplaceDomain(scope.row.marketplace_id)}/dp/${scope.row.asin}`"
-              target="_blank"
-              class="asin-link"
-            >
-              {{ scope.row.asin }}
-            </a>
-            <span v-else style="font-family:monospace;font-size:12px;color:#888;">{{ scope.row.asin }}</span>
-            <el-popover v-if="scope.row.competitor_asins?.length" trigger="hover" placement="right" width="240">
-              <template #reference>
-                <div class="listing-competitor-summary"><span>竞品</span><a :href="`https://www.amazon.com/dp/${scope.row.competitor_asins[0]}`" target="_blank" rel="noopener noreferrer">{{ scope.row.competitor_asins[0] }}</a><span v-if="scope.row.competitor_asins.length>1">…</span></div>
-              </template>
-              <div class="listing-competitor-links"><strong>竞品 ASIN · {{ scope.row.competitor_asins.length }} 个</strong><a v-for="item in scope.row.competitor_asins" :key="item" :href="`https://www.amazon.com/dp/${item}`" target="_blank" rel="noopener noreferrer">{{ item }} ↗</a></div>
-            </el-popover>
+            <el-image
+              v-if="scope.row.main_image_url"
+              :src="scope.row.main_image_url"
+              :preview-src-list="[scope.row.main_image_url]"
+              preview-teleported
+              fit="cover"
+              class="product-thumb-small"
+            />
+            <div v-else class="thumb-placeholder-small"><el-icon><Picture /></el-icon></div>
+          </template>
+        </el-table-column>
+
+        <el-table-column prop="asin" label="ASIN" width="145" align="center">
+          <template #default="scope">
+            <div class="listing-asin-cell">
+              <a v-if="scope.row.asin && scope.row.marketplace_id"
+                :href="`https://${getMarketplaceDomain(scope.row.marketplace_id)}/dp/${scope.row.asin}`"
+                target="_blank" rel="noopener noreferrer" class="asin-link">{{ scope.row.asin }}</a>
+              <span v-else class="listing-muted">{{ scope.row.asin || '—' }}</span>
+              <el-popover v-if="scope.row.competitor_asins?.length" trigger="hover" placement="right" width="240">
+                <template #reference>
+                  <div class="listing-competitor-summary"><span>竞品</span><a :href="`https://www.amazon.com/dp/${scope.row.competitor_asins[0]}`" target="_blank" rel="noopener noreferrer">{{ scope.row.competitor_asins[0] }}</a><span v-if="scope.row.competitor_asins.length>1">…</span></div>
+                </template>
+                <div class="listing-competitor-links"><strong>竞品 ASIN · {{ scope.row.competitor_asins.length }} 个</strong><a v-for="item in scope.row.competitor_asins" :key="item" :href="`https://www.amazon.com/dp/${item}`" target="_blank" rel="noopener noreferrer">{{ item }} ↗</a></div>
+              </el-popover>
+            </div>
           </template>
         </el-table-column>
 
@@ -234,21 +232,24 @@
           </template>
         </el-table-column>
 
-        <el-table-column label="价格" width="110" align="right">
+        <el-table-column label="价格" width="130" align="right">
           <template #default="scope">
-            <template v-if="scope.row.our_price !== undefined && scope.row.our_price !== null">
-              <span style="font-weight:600;color:#1a1a2e;">
-                {{ scope.row.our_price }} {{ scope.row.currency || '' }}
-              </span>
-              <span v-if="scope.row.discounted_price !== undefined && scope.row.discounted_price !== null && scope.row.discounted_price !== scope.row.our_price" style="font-size:12px;color:#999;text-decoration:line-through;margin-left:4px;">
-                {{ scope.row.discounted_price }}
-              </span>
-            </template>
-            <span v-else style="color:#bbb;">-</span>
+            <div class="listing-price-cell">
+              <span v-if="scope.row.our_price != null" class="listing-price-value">{{ scope.row.our_price }} {{ scope.row.currency || '' }}</span>
+              <span v-else class="listing-muted">—</span>
+              <span v-if="scope.row.our_price != null && scope.row.discounted_price != null && Number(scope.row.discounted_price) !== Number(scope.row.our_price)"
+                class="listing-price-discount" title="Listing 保存的折扣报价，实际适用时间以报价设置为准">折扣报价 {{ scope.row.discounted_price }}</span>
+              <el-tooltip v-if="scope.row.promotion_summary?.count" :content="promotionTooltip(scope.row.promotion_summary)" placement="top" :show-after="300">
+                <button type="button" class="listing-promotion-button" :aria-label="`查看促销 · ${scope.row.sku}`" @click.stop="openPromotions(scope.row.sku)">
+                  <el-icon><Discount /></el-icon>
+                  {{ promotionLabel(scope.row.promotion_summary) }}
+                </button>
+              </el-tooltip>
+            </div>
           </template>
         </el-table-column>
 
-        <el-table-column label="BSR 排名" width="260" align="left" header-align="center">
+        <el-table-column label="BSR 排名" width="260" align="left">
           <template #default="scope">
             <div v-if="scope.row.bsr_rank" class="bsr-cell" @click="openBsrTrendDialog(scope.row)">
               <div class="bsr-badges">
@@ -271,7 +272,7 @@
               </div>
               <div v-else-if="scope.row.bsr_trend === 'new'" class="bsr-trend bsr-new">新</div>
             </div>
-            <div v-else style="text-align:center;color:#bbb;">—</div>
+            <span v-else class="listing-muted">—</span>
           </template>
         </el-table-column>
 
@@ -307,7 +308,7 @@
           </template>
         </el-table-column>
 
-        <el-table-column prop="parent_sku" label="父 SKU" width="130" show-overflow-tooltip>
+        <el-table-column prop="parent_sku" label="父 SKU" width="130" align="center" show-overflow-tooltip>
           <template #default="scope">
             <span style="font-family:monospace;font-size:12px;color:#888;">{{ scope.row.parent_sku }}</span>
           </template>
@@ -319,7 +320,7 @@
           </template>
         </el-table-column>
 
-        <el-table-column prop="fn_sku" label="FNSKU" width="130" show-overflow-tooltip>
+        <el-table-column prop="fn_sku" label="FNSKU" width="130" align="center" show-overflow-tooltip>
           <template #default="scope">
             <span style="font-family:monospace;font-size:12px;color:#888;">{{ scope.row.fn_sku }}</span>
           </template>
@@ -358,7 +359,7 @@
                 </section>
               </div>
             </el-popover>
-            <FeatureGuide v-if="scope.row === competitorGuideRow" feature-key="listing-competitors-v1" title="现在可以绑定竞品了" description="点击关联图标，绑定竞品 ASIN，也可开启竞品数据采集。" placement="bottom-end" :enabled="!competitorGuideClosed && !loading && !competitorTarget && !detailDialogVisible && !historyTarget && !syncVariantDialogVisible" @dismiss="competitorGuideClosed = true">
+            <FeatureGuide v-if="scope.row === competitorGuideRow" feature-key="listing-competitors-v1" title="现在可以绑定竞品了" description="点击关联图标，绑定竞品 ASIN，也可开启竞品数据采集。" placement="bottom-end" :enabled="!competitorGuideClosed && !loading && !competitorTarget && !promotionTarget && !detailDialogVisible && !historyTarget && !syncVariantDialogVisible" @dismiss="competitorGuideClosed = true">
               <template #default="{ visible }"><el-tooltip content="绑定竞品 ASIN" placement="top" :disabled="visible"><el-button type="primary" link aria-label="绑定竞品ASIN" @click="openCompetitors(scope.row)"><el-icon><Connection /></el-icon></el-button></el-tooltip></template>
             </FeatureGuide>
             <el-tooltip v-else content="绑定竞品 ASIN" placement="top"><el-button type="primary" link aria-label="绑定竞品ASIN" :disabled="!scope.row.asin" @click="openCompetitors(scope.row)"><el-icon><Connection /></el-icon></el-button></el-tooltip>
@@ -385,6 +386,8 @@
 
     <ListingHistoryDialog v-if="historyTarget" :key="`${historyTarget.shopId}:${historyTarget.sku}`" :shop-id="historyTarget.shopId" :sku="historyTarget.sku" @close="historyTarget = null" />
     <ListingCompetitorDialog v-if="competitorTarget" :key="`${competitorTarget.shopId}:${competitorTarget.sku}`" :shop-id="competitorTarget.shopId" :sku="competitorTarget.sku" :asin="competitorTarget.asin" @close="competitorTarget=null" @saved="competitorsSaved" />
+    <ListingPromotionsDialog v-if="promotionTarget" :key="`${promotionTarget.shopId}:${promotionTarget.sku}`"
+      :shop-id="promotionTarget.shopId" :shop-name="promotionTarget.shopName" :sku="promotionTarget.sku" @close="promotionTarget = null" />
 
     <!-- Listing 详情对话框 -->
     <el-dialog
@@ -502,6 +505,7 @@
                     <el-button type="primary" size="small" style="margin-left:8px;" @click="startEdit('price')">
                       <el-icon><Edit /></el-icon> 编辑
                     </el-button>
+                    <el-button v-if="currentListing?.promotion_summary?.count" link type="primary" size="small" @click="openPromotions(listingDetail.sku)">查看促销</el-button>
                   </div>
                 </template>
               </el-descriptions-item>
@@ -728,7 +732,7 @@ import { computed, ref, reactive, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { useListQuerySync } from '@/composables/useListQuerySync.js'
 import { ElMessage } from 'element-plus'
-import { Search, Refresh, RefreshRight, Goods, Picture, WarningFilled, Edit, DocumentCopy, CopyDocument, TrendCharts, ArrowUp, ArrowDown, Clock, DataAnalysis, Connection } from '@element-plus/icons-vue'
+import { Search, Refresh, RefreshRight, Goods, Picture, WarningFilled, Edit, DocumentCopy, CopyDocument, TrendCharts, ArrowUp, ArrowDown, Clock, DataAnalysis, Connection, Discount } from '@element-plus/icons-vue'
 import {
   getAmazonListings,
   getAmazonListing,
@@ -746,6 +750,8 @@ import ListingTextEditor from '@/components/ListingTextEditor.vue'
 import ListingImageEditor from '@/components/ListingImageEditor.vue'
 import ListingHistoryDialog from '@/components/ListingHistoryDialog.vue'
 import ListingCompetitorDialog from '@/components/ListingCompetitorDialog.vue'
+import ListingPromotionsDialog from '@/components/amazon/listing/ListingPromotionsDialog.vue'
+import { promotionTypeLabels } from '@/services/amazon/listingPromotions'
 import FeatureGuide from '@/components/FeatureGuide.vue'
 import { useShopCache } from '@/composables/useShopCache'
 
@@ -757,6 +763,8 @@ export default {
     ListingImageEditor,
     ListingHistoryDialog,
     ListingCompetitorDialog,
+    ListingPromotionsDialog,
+    Discount,
     FeatureGuide,
     Connection,
     DataAnalysis,
@@ -802,6 +810,22 @@ export default {
 
     const { shopList, fetchShopList, refreshShopList, getShopName, defaultShopId } = useShopCache()
     const selectedShopId = ref(null)
+    const promotionTarget = ref(null)
+    const openPromotions = (sku) => {
+      const shopId = selectedShopId.value
+      if (shopId && shopId !== '__refresh__' && sku) {
+        promotionTarget.value = { shopId, shopName: getShopName(shopId), sku }
+      }
+    }
+    const promotionLabel = ({ types, count, upcoming_only: upcoming }) => {
+      if (count > 1) return `${upcoming ? '即将开始 ' : ''}${count} 项优惠`
+      const label = types[0] === 'BASKET_BUILDING' ? '满购优惠' : promotionTypeLabels[types[0]] || '促销'
+      return upcoming ? `即将开始 · ${label}` : label
+    }
+    const promotionTooltip = ({ types, previous_snapshot: previous }) => {
+      const labels = types.map(type => promotionTypeLabels[type] || type).join('、')
+      return [previous ? '上次成功同步的活动' : '查看适用活动', labels].filter(Boolean).join(' · ')
+    }
 
     // 搜索表单
     const searchForm = reactive({
@@ -954,6 +978,7 @@ export default {
     // 切换店铺
     const handleShopChange = async (val) => {
       competitorTarget.value = null
+      promotionTarget.value = null
       detailRevision++
       detailDialogVisible.value = false
       invalidateTextSnapshot()
@@ -1695,6 +1720,10 @@ export default {
       listings,
       historyTarget,
       competitorTarget,
+      promotionTarget,
+      openPromotions,
+      promotionLabel,
+      promotionTooltip,
       competitorGuideClosed,
       competitorGuideRow,
       openCompetitors,
@@ -1773,7 +1802,32 @@ export default {
 </script>
 
 <style scoped>
-.listing-competitor-summary{display:flex;align-items:center;gap:4px;max-width:100%;margin-top:5px;color:#99a6b8;font-size:10px;white-space:nowrap;overflow:hidden}.listing-competitor-summary a{min-width:0;overflow:hidden;text-overflow:ellipsis;font:10px Consolas,monospace;color:#7e94b2;text-decoration:none}.listing-competitor-summary a:hover{color:#409eff}.listing-competitor-links{display:flex;flex-direction:column;gap:8px;max-height:240px;overflow:auto}.listing-competitor-links strong{font-size:12px;color:#60738b}.listing-competitor-links a{font:12px Consolas,monospace;color:#4d7db8;text-decoration:none}
+.listing-sku-cell { display:flex; justify-content:center; align-items:center; gap:4px; }
+.listing-asin-cell { display:flex; align-items:center; flex-direction:column; gap:3px; }
+.listing-competitor-summary{display:flex;align-items:center;justify-content:center;gap:4px;max-width:100%;color:#728096;font-size:11px;white-space:nowrap;overflow:hidden}.listing-competitor-summary a{min-width:0;overflow:hidden;text-overflow:ellipsis;font:11px Consolas,monospace;color:#647b9a;text-decoration:none}.listing-competitor-summary a:hover{color:#409eff}.listing-competitor-links{display:flex;flex-direction:column;gap:8px;max-height:240px;overflow:auto}.listing-competitor-links strong{font-size:12px;color:#60738b}.listing-competitor-links a{font:12px Consolas,monospace;color:#4d7db8;text-decoration:none}
+.listing-price-cell { display:flex; flex-direction:column; align-items:flex-end; gap:4px; line-height:1.4; }
+.listing-price-value { color:#1a1a2e; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.listing-muted { color:#909399; }
+.listing-price-discount { color:#6b778a; font-size:11px; }
+.listing-promotion-button {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:4px;
+  max-width:100%;
+  padding:3px 7px;
+  border:1px solid #eed6a4;
+  border-radius:5px;
+  color:#87580e;
+  background:#fff7e7;
+  font:inherit;
+  font-size:11px;
+  font-weight:600;
+  cursor:pointer;
+}
+.listing-promotion-button .el-icon { flex:none; }
+.listing-promotion-button:hover { background:#ffedc9; border-color:#dbac59; }
+.listing-promotion-button:focus-visible { outline:2px solid var(--el-color-primary); outline-offset:2px; }
 .listing-sync-menu { color: #526078; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
 .listing-sync-menu section { padding: 12px; border-radius: 8px; }
 .listing-sync-menu section + section { margin-top: 10px; }
@@ -1869,8 +1923,6 @@ export default {
 :deep(.listing-row:hover) { background-color: #fafbff !important; }
 :deep(.listing-row.has-error) { background-color: #fff8f8 !important; }
 :deep(.listing-row.has-warning) { background-color: #fffbf5 !important; }
-:deep(.listing-row.has-error td:first-child),
-:deep(.listing-row.has-warning td:first-child) { position: relative; }
 :deep(.listing-row.has-error td:first-child::before) {
   content: '';
   position: absolute;
@@ -1900,6 +1952,14 @@ export default {
   border-radius: 6px;
   transition: background 0.2s;
 }
+.listing-table .bsr-cell {
+  max-width:100%;
+  box-sizing:border-box;
+  padding:2px 0;
+}
+.listing-table .bsr-badges { align-items:flex-start; }
+.listing-table .bsr-badge { box-sizing:border-box; }
+.listing-table .bsr-category { min-width:0; }
 .bsr-cell:hover {
   background: #f5f7fa;
 }
