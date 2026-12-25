@@ -5,15 +5,14 @@
       <div class="header-left">
         <h1 class="page-title">
           <el-icon size="28" style="margin-right:8px;vertical-align:middle;color:#667eea;"><Van /></el-icon>
-          亚马逊货件列表
+          FBA 发货管理
         </h1>
-        <p class="page-subtitle">查看您的亚马逊FBA货件，掌握货件状态和详情</p>
       </div>
       <div class="header-actions">
         <el-tooltip
           effect="dark"
           placement="top"
-          content="从亚马逊卖家后台手动同步最新货件数据。页面数据每小时自动更新一次，如需查看最新货件信息可点击此按钮。"
+          content="优先更新最近变动的两个待同步计划，其他计划由定时任务处理。可在列表中单独同步指定计划。"
         >
           <el-button type="warning" @click="syncAllData" :loading="syncLoading">
             <el-icon><RefreshRight /></el-icon>
@@ -27,7 +26,11 @@
       </div>
     </div>
 
-    <!-- 筛选栏 -->
+    <el-tabs v-model="mode" class="inbound-tabs" @tab-change="changeMode">
+      <el-tab-pane name="plans" label="入库计划" />
+      <el-tab-pane name="shipments" label="货件管理" />
+      <el-tab-pane name="skus" label="SKU 发货记录" />
+    </el-tabs>
     <div class="filter-bar">
       <div class="filter-group">
         <el-select
@@ -44,43 +47,13 @@
           />
           <el-option value="__refresh__" label="🔄 刷新店铺列表" />
         </el-select>
-        <el-input
-          v-model="searchForm.inbound_plan_id"
-          placeholder="入库计划ID"
-          clearable
-          style="width: 220px"
-          @keyup.enter="handleSearch"
-        >
-          <template #prefix><el-icon><Search /></el-icon></template>
-        </el-input>
-        <el-input
-          v-model="searchForm.shipment_confirmation_id"
-          placeholder="货件编号"
-          clearable
-          style="width: 180px"
-          @keyup.enter="handleSearch"
-        >
-          <template #prefix><el-icon><Search /></el-icon></template>
-        </el-input>
-        <el-input
-          v-model="searchForm.shipment_name"
-          placeholder="货件名称"
-          clearable
-          style="width: 180px"
-          @keyup.enter="handleSearch"
-        >
-          <template #prefix><el-icon><Search /></el-icon></template>
-        </el-input>
-        <el-input
-          v-model="searchForm.amazon_reference_id"
-          placeholder="亚马逊参考号"
-          clearable
-          style="width: 160px"
-          @keyup.enter="handleSearch"
-        >
+        <el-input v-model.trim="searchForm.keyword" clearable style="width: min(440px, 100%)"
+          :placeholder="mode === 'skus' ? 'SKU / ASIN / 商品中文名' : '计划、货件、参考号、箱号、SKU、ASIN 或中文名'"
+          @clear="handleSearch" @keyup.enter="handleSearch">
           <template #prefix><el-icon><Search /></el-icon></template>
         </el-input>
         <el-select
+          v-if="mode !== 'plans'"
           v-model="searchForm.destination_warehouse_id"
           placeholder="目标仓库"
           clearable
@@ -101,6 +74,13 @@
           style="width: 130px"
         >
           <el-option label="全部" value="" />
+          <template v-if="mode === 'plans'">
+            <el-option label="进行中" value="ACTIVE" />
+            <el-option label="已发货" value="SHIPPED" />
+            <el-option label="已作废" value="VOIDED" />
+            <el-option label="异常" value="ERRORED" />
+          </template>
+          <template v-else>
           <el-option label="待发货" value="READY_TO_SHIP" />
           <el-option label="处理中" value="WORKING" />
           <el-option label="已发货" value="SHIPPED" />
@@ -108,6 +88,13 @@
           <el-option label="已关闭" value="CLOSED" />
           <el-option label="已删除" value="DELETED" />
           <el-option label="已取消" value="CANCELLED" />
+          <el-option label="运输中" value="IN_TRANSIT" />
+          <el-option label="已送达" value="DELIVERED" />
+          <el-option label="已签到" value="CHECKED_IN" />
+          <el-option label="未确认" value="UNCONFIRMED" />
+          <el-option label="已放弃" value="ABANDONED" />
+          <el-option label="混合状态" value="MIXED" />
+          </template>
         </el-select>
         <el-button type="primary" @click="handleSearch" :loading="searchLoading">
           <el-icon><Search /></el-icon> 搜索
@@ -121,26 +108,68 @@
     <!-- 数据表格 -->
     <div class="table-card">
       <el-table
+        :key="mode"
         :data="shipments"
         v-loading="loading"
         style="width: 100%"
-        height="calc(100vh - 296px)"
-        :default-sort="{ prop: 'plan_created_at', order: 'descending' }"
+        height="max(340px, calc(100vh - 368px))"
         row-class-name="shipment-row"
         :header-cell-style="{background:'#f8f9fa',color:'#555',fontWeight:600}"
         :cell-style="{padding:'10px 0'}"
       >
-        <el-table-column label="店铺名称" width="120" show-overflow-tooltip fixed="left">
-          <template #default>
-            <el-tag size="small" effect="plain" type="info">{{ getShopName(selectedShopId) || '-' }}</el-tag>
-          </template>
+        <template v-if="mode === 'plans'">
+          <el-table-column label="入库计划" min-width="275">
+            <template #default="{ row }">
+              <el-button link type="primary" class="plan-link" @click="planDrawer.open(selectedShopId, row.inbound_plan_id)">{{ row.name || '查看入库计划' }}</el-button>
+              <div class="minor">{{ row.inbound_plan_id }}
+                <el-icon @click="copyText(row.inbound_plan_id)"><DocumentCopy /></el-icon>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="计划状态" width="100">
+            <template #default="{ row }"><el-tag :type="getStatusType(row.status)" size="small">{{ getStatusText(row.status) }}</el-tag></template>
+          </el-table-column>
+          <el-table-column label="商品 / SKU" min-width="300">
+            <template #default="{ row }">
+              <div v-for="item in row.skus.slice(0, 3)" :key="item.sku" class="plan-product">
+                <span>{{ item.name_cn || item.asin || '—' }}</span><code>{{ item.sku }}</code>
+              </div>
+              <el-button v-if="row.skus.length > 3" link type="primary" @click="planDrawer.open(selectedShopId, row.inbound_plan_id)">查看全部 {{ row.skus.length }} 个 SKU</el-button>
+              <span v-if="!row.skus.length" class="minor">暂无商品明细</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="计划件数" width="90" align="right">
+            <template #default="{ row }">{{ row.skus.some(i => i.plan_quantity != null) ? row.skus.reduce((n, i) => n + (i.plan_quantity || 0), 0) : '—' }}</template>
+          </el-table-column>
+          <el-table-column label="货件数" width="84" align="center">
+            <template #default="{ row }">
+              <el-button type="primary" link @click="planDrawer.open(selectedShopId, row.inbound_plan_id)">{{ row.shipment_count }} ›</el-button>
+            </template>
+          </el-table-column>
+          <el-table-column label="创建时间 / 同步" width="186">
+            <template #default="{ row }">{{ formatDate(row.created_at) }}
+              <div :class="row.sync_error ? 'sync-error' : 'minor'">{{ row.sync_error || (row.sync_time ? '同步 ' + formatDate(row.sync_time) : '待同步计划商品') }}</div>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="155" fixed="right" align="center">
+            <template #default="{ row }">
+              <el-button type="primary" link @click="planDrawer.open(selectedShopId, row.inbound_plan_id)">查看明细</el-button>
+              <el-button link :loading="syncingPlanId === row.inbound_plan_id" @click="syncInboundPlanById(row.inbound_plan_id)">同步</el-button>
+            </template>
+          </el-table-column>
+        </template>
+        <template v-else>
+        <el-table-column v-if="mode === 'skus'" label="商品 / SKU / ASIN" min-width="232" fixed="left">
+          <template #default="{ row }"><strong>{{ row.name_cn || '—' }}</strong><div class="minor">{{ row.sku }} · {{ row.asin }}</div></template>
         </el-table-column>
-
-        <el-table-column prop="inbound_plan_id" label="入库计划ID" width="220" fixed="left">
+        <el-table-column v-if="mode === 'skus'" label="分配 / 装箱" width="106" align="center">
+          <template #default="{ row }">{{ row.sku_allocated ?? '—' }} / {{ row.sku_packed ?? '—' }}</template>
+        </el-table-column>
+        <el-table-column prop="inbound_plan_id" label="入库计划ID" width="220">
           <template #default="scope">
             <div style="display:flex;align-items:center;gap:4px;">
               <el-tooltip :content="scope.row.inbound_plan_id" placement="top" :disabled="!scope.row.inbound_plan_id || scope.row.inbound_plan_id.length <= 24">
-                <span style="font-family:monospace;font-size:13px;color:#333;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;">{{ scope.row.inbound_plan_id }}</span>
+                <el-button link type="primary" class="id-link" @click="planDrawer.open(selectedShopId, scope.row.inbound_plan_id)">{{ scope.row.inbound_plan_id }}</el-button>
               </el-tooltip>
               <el-tooltip content="复制" placement="top">
                 <el-icon style="cursor:pointer;color:#909399;flex-shrink:0;" @click="copyText(scope.row.inbound_plan_id)"><DocumentCopy /></el-icon>
@@ -160,13 +189,16 @@
 
         <el-table-column prop="shipment_name" label="货件名称" min-width="220" show-overflow-tooltip>
           <template #default="scope">
-            <span style="font-weight:500;color:#1a1a2e;">{{ scope.row.shipment_name }}</span>
+            <el-button link type="primary" @click="viewShipmentDetail(scope.row)">{{ scope.row.shipment_name || scope.row.shipment_id }}</el-button>
+            <div class="minor">{{ formatDate(scope.row.plan_created_at) }}</div>
+            <div class="sync-error" v-if="scope.row.plan_status === 'VOIDED'">计划已作废</div>
+            <div class="sync-error" v-if="scope.row.sync_error">{{ scope.row.sync_error }}</div>
           </template>
         </el-table-column>
 
-        <el-table-column prop="shipment_confirmation_id" label="货件编号" width="120">
+        <el-table-column prop="shipment_confirmation_id" label="货件编号" width="140">
           <template #default="scope">
-            <span style="font-family:monospace;font-size:12px;color:#888;">{{ scope.row.shipment_confirmation_id }}</span>
+            <span style="font-family:monospace;font-size:13px;color:#2b5180;">{{ scope.row.shipment_confirmation_id || "待确认" }}</span>
           </template>
         </el-table-column>
 
@@ -185,7 +217,7 @@
 
         <el-table-column prop="box_count" label="箱数" width="80" align="center">
           <template #default="scope">
-            <span style="font-weight:600;color:#409eff;">{{ scope.row.box_count ?? '-' }}</span>
+            <el-button type="primary" link :disabled="!scope.row.box_count" @click="viewShipmentBoxes(scope.row)">{{ scope.row.box_count ?? '—' }}</el-button>
           </template>
         </el-table-column>
 
@@ -197,7 +229,7 @@
           </template>
         </el-table-column>
 
-        <el-table-column label="SKU明细" min-width="300">
+        <el-table-column v-if="mode === 'shipments'" label="SKU 明细" min-width="300">
           <template #default="scope">
             <div class="sku-items" v-if="scope.row.skus && scope.row.skus.length > 0">
               <div v-for="(item, idx) in scope.row.skus" :key="idx" class="sku-item">
@@ -218,22 +250,23 @@
               </el-button>
             </el-tooltip>
             <el-tooltip content="查看箱子" placement="top">
-              <el-button type="info" link @click="viewShipmentBoxes(scope.row)">
+              <el-button type="info" link :disabled="!scope.row.box_count" @click="viewShipmentBoxes(scope.row)">
                 <el-icon><Box /></el-icon>
               </el-button>
             </el-tooltip>
             <el-tooltip content="打印箱唛" placement="top">
-              <el-button type="success" link :loading="labelsLoading" @click="printShipmentLabels(scope.row)">
+              <el-button type="success" link :loading="labelsLoading" :disabled="!printable(scope.row)" @click="printShipmentLabels(scope.row)">
                 <el-icon><Printer /></el-icon>
               </el-button>
             </el-tooltip>
             <el-tooltip content="导出发票" placement="top">
-              <el-button type="warning" link :loading="invoiceExportLoading" @click="exportInvoice(scope.row)">
+              <el-button type="warning" link :loading="invoiceExportLoading" :disabled="!printable(scope.row)" @click="exportInvoice(scope.row)">
                 <el-icon><Download /></el-icon>
               </el-button>
             </el-tooltip>
           </template>
         </el-table-column>
+        </template>
       </el-table>
 
       <!-- 分页 -->
@@ -251,9 +284,10 @@
       </div>
     </div>
 
+    <InboundPlanDrawer ref="planDrawer" :status-text="getStatusText" @detail="viewShipmentDetail" @boxes="viewShipmentBoxes" />
     <!-- 货件详情对话框 -->
     <el-dialog
-      v-model="detailDialogVisible"
+      v-model="detailDialogVisible" append-to-body
       width="70%"
       :destroy-on-close="true"
       align-center
@@ -269,6 +303,13 @@
       <div v-loading="detailLoading">
         <div v-if="shipmentDetailData" class="shipment-detail">
           <!-- 基础信息 -->
+          <el-table :data="shipmentDetailData.skus" size="small" max-height="280">
+            <el-table-column prop="name_cn" label="商品" min-width="180" />
+            <el-table-column prop="sku" label="SKU" width="154" />
+            <el-table-column prop="asin" label="ASIN" width="132" />
+            <el-table-column label="分配件数" align="right"><template #default="{row}">{{ row.allocated_quantity ?? '—' }}</template></el-table-column>
+            <el-table-column label="装箱件数" align="right"><template #default="{row}">{{ row.packed_quantity ?? '—' }}</template></el-table-column>
+          </el-table>
           <div class="detail-section">
             <h4>基础信息</h4>
             <el-descriptions :column="2" border>
@@ -368,7 +409,7 @@
 
     <!-- 箱子列表对话框 -->
     <el-dialog
-      v-model="boxesDialogVisible"
+      v-model="boxesDialogVisible" append-to-body
       :title="`箱子列表 - ${selectedBoxesShipment?.shipment_confirmation_id || selectedBoxesShipment?.shipment_id}`"
       width="85%"
       :destroy-on-close="true"
@@ -396,22 +437,19 @@
               <template #default="scope">
                 <div class="box-expand-content">
                   <el-descriptions :column="2" border size="small" class="box-detail-desc">
-                    <el-descriptions-item label="inbound_plan_id">{{ scope.row.inbound_plan_id || '-' }}</el-descriptions-item>
-                    <el-descriptions-item label="package_id">{{ scope.row.package_id || '-' }}</el-descriptions-item>
-                    <el-descriptions-item label="content_information_source">{{ scope.row.content_information_source || '-' }}</el-descriptions-item>
-                    <el-descriptions-item label="template_name">{{ scope.row.template_name || '-' }}</el-descriptions-item>
-                    <el-descriptions-item label="external_container_identifier">{{ scope.row.external_container_identifier || '-' }}</el-descriptions-item>
-                    <el-descriptions-item label="external_container_identifier_type">{{ scope.row.external_container_identifier_type || '-' }}</el-descriptions-item>
+                    <el-descriptions-item label="入库计划">{{ scope.row.inbound_plan_id }}</el-descriptions-item>
+                    <el-descriptions-item label="包裹编号">{{ scope.row.package_id || '—' }}</el-descriptions-item>
+                    <el-descriptions-item label="箱规模板">{{ scope.row.template_name || '—' }}</el-descriptions-item>
                     <el-descriptions-item label="同步时间">{{ formatDate(scope.row.sync_time) }}</el-descriptions-item>
                   </el-descriptions>
                   <div class="box-items-section" v-if="getBoxItems(scope.row).length > 0">
                     <h5>箱内商品</h5>
                     <el-table :data="getBoxItems(scope.row)" size="small" border>
-                      <el-table-column prop="msku" label="MSKU" min-width="140" />
+                      <el-table-column prop="msku" label="SKU" min-width="140" />
                       <el-table-column prop="sku_name_cn" label="产品名称" min-width="140" show-overflow-tooltip />
                       <el-table-column prop="labelOwner" label="标签所有者" min-width="110" />
                       <el-table-column prop="prepOwner" label="预处理所有者" min-width="110" />
-                      <el-table-column prop="quantity" label="数量" min-width="70" align="center" />
+                      <el-table-column prop="quantity" label="每箱件数" min-width="78" align="center" />
                       <el-table-column prop="expiration" label="有效期" min-width="110" />
                       <el-table-column prop="manufacturingLotCode" label="生产批号" min-width="110" />
                     </el-table>
@@ -421,7 +459,7 @@
               </template>
             </el-table-column>
             <el-table-column prop="box_id" label="箱子ID" min-width="1" show-overflow-tooltip />
-            <el-table-column prop="quantity" label="数量" min-width="1" align="center" />
+            <el-table-column prop="quantity" label="箱数" min-width="1" align="center" />
             <el-table-column label="尺寸" min-width="1" align="center">
               <template #default="scope">
                 <span v-if="scope.row.dimensions_length || scope.row.dimensions_width || scope.row.dimensions_height">
@@ -445,7 +483,7 @@
             </el-table-column>
             <el-table-column label="操作" min-width="1" align="center">
               <template #default="scope">
-                <el-button type="success" link size="small" :loading="labelsLoading" @click="printShipmentLabels(selectedBoxesShipment, scope.row.box_id)">
+                <el-button type="success" link size="small" :disabled="!scope.row.box_id || !printable(selectedBoxesShipment)" :loading="labelsLoading" @click="printShipmentLabels(selectedBoxesShipment, scope.row.box_id)">
                   打印箱唛
                 </el-button>
               </template>
@@ -505,10 +543,12 @@
 
 <script>
 import { ref, reactive, onMounted, computed } from 'vue'
+import InboundPlanDrawer from '@/components/inbound/InboundPlanDrawer.vue'
 import { useListQuerySync } from '@/composables/useListQuerySync.js'
 import { ElMessage } from 'element-plus'
 import { Search, Refresh, RefreshRight, InfoFilled, Box, Printer, Download, Van, DocumentCopy } from '@element-plus/icons-vue'
 import {
+  getInboundPlans, getInboundSkuRecords,
   getInboundShipments,
   getInboundShipmentDetail,
   syncInboundShipments,
@@ -526,6 +566,7 @@ import { useShopCache } from '@/composables/useShopCache'
 export default {
   name: 'AmazonShipmentView',
   components: {
+    InboundPlanDrawer,
     Search,
     Refresh,
     RefreshRight,
@@ -540,6 +581,9 @@ export default {
     const loading = ref(false)
     const searchLoading = ref(false)
     const refreshLoading = ref(false)
+    const mode = ref('plans')
+    const planDrawer = ref(null)
+    let requestId = 0
     const syncLoading = ref(false)
     const syncingPlanId = ref('')
     const labelsLoading = ref(false)
@@ -552,12 +596,13 @@ export default {
 
     // 搜索表单
     const searchForm = reactive({
+      keyword: '',
       inbound_plan_id: '',
       shipment_confirmation_id: '',
       shipment_name: '',
       amazon_reference_id: '',
       destination_warehouse_id: '',
-      status: 'WORKING'
+      status: ''
     })
 
     // 分页状态
@@ -569,6 +614,8 @@ export default {
 
     const { initFromQuery, syncQuery, watchQuery } = useListQuerySync({
       page: { get: () => pagination.page, set: v => pagination.page = v, type: 'number', default: 1 },
+      mode: { get: () => mode.value, set: v => { if (['plans','shipments','skus'].includes(v)) mode.value = v } },
+      keyword: { get: () => searchForm.keyword, set: v => searchForm.keyword = v },
       page_size: { get: () => pagination.page_size, set: v => pagination.page_size = v, type: 'number', default: 20 },
       inbound_plan_id: { get: () => searchForm.inbound_plan_id, set: v => searchForm.inbound_plan_id = v },
       shipment_confirmation_id: { get: () => searchForm.shipment_confirmation_id, set: v => searchForm.shipment_confirmation_id = v },
@@ -602,7 +649,9 @@ export default {
     const fetchWarehouses = async () => {
       if (!selectedShopId.value) return
       try {
-        const response = await getWarehouseOptions(selectedShopId.value)
+        const shop = selectedShopId.value
+        const response = await getWarehouseOptions(shop)
+        if (shop !== selectedShopId.value) return
         if (response.data.status === 'success') {
           warehouses.value = response.data.data || []
         }
@@ -629,10 +678,12 @@ export default {
         return
       }
 
+      const ticket = ++requestId
       syncQuery()
       loading.value = true
       try {
         const params = {
+          keyword: searchForm.keyword,
           shop_id: selectedShopId.value,
           page: pagination.page,
           page_size: pagination.page_size
@@ -657,7 +708,9 @@ export default {
           params.status = searchForm.status
         }
 
-        const response = await getInboundShipments(params)
+        const fetchRows = { plans: getInboundPlans, shipments: getInboundShipments, skus: getInboundSkuRecords }[mode.value]
+        const response = await fetchRows(params)
+        if (ticket !== requestId) return
 
         if (response.data.status === 'success') {
           const data = response.data.data || {}
@@ -671,12 +724,13 @@ export default {
           pagination.total = 0
         }
       } catch (error) {
+        if (ticket !== requestId) return
         console.error('获取货件列表失败:', error)
         ElMessage.error('获取货件列表失败: ' + (error.response?.data?.message || error.message))
         shipments.value = []
         pagination.total = 0
       } finally {
-        loading.value = false
+        if (ticket === requestId) loading.value = false
       }
     }
 
@@ -688,15 +742,23 @@ export default {
       searchLoading.value = false
     }
 
+    const changeMode = () => {
+      shipments.value = []
+      searchForm.status = ''
+      searchForm.destination_warehouse_id = ''
+      searchForm.inbound_plan_id = searchForm.shipment_confirmation_id = searchForm.shipment_name = searchForm.amazon_reference_id = ''
+      handleSearch()
+    }
     // 重置搜索
     const resetSearch = async () => {
       searchLoading.value = true
+      searchForm.keyword = ''
       searchForm.inbound_plan_id = ''
       searchForm.shipment_confirmation_id = ''
       searchForm.shipment_name = ''
       searchForm.amazon_reference_id = ''
       searchForm.destination_warehouse_id = ''
-      searchForm.status = 'WORKING'
+      searchForm.status = ''
       pagination.page = 1
       pagination.page_size = 20
       await fetchShipments()
@@ -712,6 +774,10 @@ export default {
 
     // 切换店铺
     const handleShopChange = async (val) => {
+      ++requestId
+      shipments.value = []
+      warehouses.value = []
+      searchForm.destination_warehouse_id = ''
       if (val === '__refresh__') {
         await refreshShopList()
         selectedShopId.value = defaultShopId()
@@ -742,6 +808,7 @@ export default {
           ElMessage.error(response.data.message || '同步失败')
         }
       } catch (error) {
+        await fetchShipments()
         console.error('同步数据失败:', error)
         ElMessage.error('同步数据失败: ' + (error.response?.data?.message || error.message))
       } finally {
@@ -759,7 +826,7 @@ export default {
         ElMessage.warning('缺少入库计划ID')
         return
       }
-      if (syncingPlanId.value === planId) return
+      if (syncingPlanId.value || syncLoading.value) return
 
       syncingPlanId.value = planId
       try {
@@ -771,6 +838,7 @@ export default {
           ElMessage.error(response.data.message || '同步失败')
         }
       } catch (error) {
+        await fetchShipments()
         console.error('同步入库计划失败:', error)
         ElMessage.error('同步入库计划失败: ' + (error.response?.data?.message || error.message))
       } finally {
@@ -805,6 +873,7 @@ export default {
 
       try {
         const response = await getInboundShipmentDetail(shipment.shipment_id, selectedShopId.value)
+        if (currentShipment.value?.shipment_id !== shipment.shipment_id) return
         if (response.data.status === 'success') {
           shipmentDetailData.value = response.data.data || null
         } else {
@@ -826,6 +895,7 @@ export default {
         const response = await syncInboundShipmentDetail(currentShipment.value.shipment_id, selectedShopId.value)
         if (response.data.status === 'success') {
           ElMessage.success('同步成功')
+          await Promise.all([fetchShipments(), planDrawer.value.refresh(selectedShopId.value)])
           await viewShipmentDetail(currentShipment.value)
         } else {
           ElMessage.error(response.data.message || '同步失败')
@@ -840,6 +910,7 @@ export default {
 
     // 查看箱子列表
     const viewShipmentBoxes = async (shipment) => {
+      shipmentBoxes.value = []
       selectedBoxesShipment.value = shipment
       boxesDialogVisible.value = true
       boxesLoading.value = true
@@ -850,7 +921,9 @@ export default {
     }
 
     // 加载货件箱子
+    let boxRequestId = 0
     const loadShipmentBoxes = async () => {
+      const ticket = ++boxRequestId
       if (!selectedBoxesShipment.value) return
       if (!selectedShopId.value) {
         ElMessage.warning('请选择店铺')
@@ -863,6 +936,7 @@ export default {
           selectedBoxesShipment.value.shipment_confirmation_id,
           selectedShopId.value,
           {
+            internal_shipment_id: selectedBoxesShipment.value.shipment_id,
             page: boxesPagination.page,
             page_size: boxesPagination.page_size
           }
@@ -870,6 +944,7 @@ export default {
 
         if (response.data.status === 'success') {
           const data = response.data.data || {}
+          if (ticket !== boxRequestId) return
           shipmentBoxes.value = data.list || []
           boxesPagination.total = data.total || 0
           boxesPagination.page = data.page || 1
@@ -885,7 +960,7 @@ export default {
         shipmentBoxes.value = []
         boxesPagination.total = 0
       } finally {
-        boxesLoading.value = false
+        if (ticket === boxRequestId) boxesLoading.value = false
       }
     }
 
@@ -909,8 +984,7 @@ export default {
         ElMessage.warning('请选择店铺')
         return
       }
-      const planId = shipmentBoxes.value[0]?.inbound_plan_id
-        || selectedBoxesShipment.value?.inbound_plan_id
+      const planId = selectedBoxesShipment.value?.inbound_plan_id
       if (!planId) {
         ElMessage.error('未获取到入库计划ID，无法同步')
         return
@@ -920,6 +994,7 @@ export default {
         const response = await syncAmazonInboundPlanBoxes(planId, { shop_id: selectedShopId.value })
         if (response.data.status === 'success') {
           ElMessage.success(response.data.message || '箱子数据同步完成')
+          await Promise.all([fetchShipments(), planDrawer.value.refresh(selectedShopId.value)])
           await loadShipmentBoxes()
         } else {
           ElMessage.error(response.data.message || '箱子数据同步失败')
@@ -942,17 +1017,7 @@ export default {
       })
     }
 
-    // 获取箱子商品列表（优先用 items 字段，兼容 items_json）
-    const getBoxItems = (row) => {
-      if (row.items && Array.isArray(row.items)) {
-        return row.items
-      }
-      try {
-        return JSON.parse(row.items_json || '[]')
-      } catch {
-        return []
-      }
-    }
+    const getBoxItems = row => row.items || []
 
     // 打印箱唛标签
     const printShipmentLabels = async (shipment, boxId = null) => {
@@ -1073,12 +1138,13 @@ export default {
     // 格式化日期
     const formatDate = (dateString) => {
       if (!dateString) return '-'
-      return dateString.replace('T', ' ')
+      return new Date(dateString).toLocaleString('zh-CN', { hour12: false, timeZone: 'Asia/Shanghai' })
     }
 
     // 状态样式
     const getStatusType = (status) => {
       const typeMap = {
+        ACTIVE: 'success', VOIDED: 'info', ERRORED: 'danger',
         'READY_TO_SHIP': 'primary',
         'WORKING': 'warning',
         'SHIPPED': 'info',
@@ -1092,6 +1158,7 @@ export default {
 
     const getStatusText = (status) => {
       const textMap = {
+        ERRORED: '异常', MIXED: '混合状态', ACTIVE: '进行中', VOIDED: '已作废', IN_TRANSIT: '运输中', CHECKED_IN: '已签到', DELIVERED: '已送达', ABANDONED: '已放弃', UNCONFIRMED: '未确认',
         'READY_TO_SHIP': '待发货',
         'WORKING': '处理中',
         'SHIPPED': '已发货',
@@ -1132,11 +1199,16 @@ export default {
         selectedShopId.value = defaultShopId()
       }
       initFromQuery()
+      if (searchForm.inbound_plan_id || searchForm.shipment_confirmation_id || searchForm.shipment_name || searchForm.amazon_reference_id) mode.value = 'shipments'
       fetchWarehouses()
       fetchShipments()
     })
 
     return {
+      mode, changeMode, planDrawer,
+      printable: row => !!row?.shipment_confirmation_id && row.box_count > 0 &&
+        !['DELETED', 'ABANDONED', 'CANCELLED', 'UNCONFIRMED'].includes(row.shipment_status) &&
+        !['VOIDED', 'CANCELLED', 'DELETED', 'ABANDONED'].includes(row.plan_status),
       loading,
       shipments,
       warehouses,
@@ -1206,6 +1278,14 @@ export default {
 </script>
 
 <style scoped>
+.minor { color: #6b8099; font-size: 12px; margin-top: 4px; overflow-wrap: anywhere; }
+.minor .el-icon { cursor: pointer; }
+.plan-link { font-weight: 600; white-space: normal; text-align: left; }
+.id-link { max-width: 148px; overflow: hidden; font-family: monospace; justify-content: flex-start; }
+.plan-product { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; padding: 2px 0; }
+.plan-product code { color: #586e8b; font-size: 12px; }
+.sync-error { color: #b05312; font-size: 12px; }
+.inbound-tabs :deep(.el-tabs__header) { margin-bottom: 12px; }
 .amazon-shipment-page {
   max-width: 1600px;
   margin: 0 auto;

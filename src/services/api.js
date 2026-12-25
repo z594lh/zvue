@@ -500,8 +500,8 @@ export const getShipmentOptions = () => {
   return api.get('/options/amazon/shipments');
 };
 
-export const getInboundPlanOptions = () => {
-  return api.get('/options/amazon/inbound-plans');
+export const getInboundPlanOptions = shop_id => {
+  return api.get('/options/amazon/inbound-plans', { params: { shop_id } });
 };
 
 export const getProductBoardFilterOptions = () => {
@@ -554,6 +554,9 @@ export const exportAmazonShipmentInvoice = (shipment_id, shop_id, logistics_prov
 
 // ==================== 亚马逊入库计划货件相关接口（新接口）====================
 
+export const getInboundPlans = params => api.get('/amazon/inbound-plans', { params });
+export const getInboundSkuRecords = params => api.get('/amazon/inbound-skus', { params });
+export const getInboundPlanDetail = (shop_id, id) => api.get(`/amazon/inbound-plans/${encodeURIComponent(id)}/detail`, { params: { shop_id } });
 /**
  * 查询入库计划货件列表（连表详情）
  * @param {Object} params {shop_id, inbound_plan_id, shipment_confirmation_id, amazon_reference_id, destination_warehouse_id, status, page, page_size}

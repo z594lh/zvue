@@ -148,7 +148,7 @@ const routes = [
     path: '/amazon-shipments',
     name: 'AmazonShipments',
     component: AmazonShipmentView,
-    meta: { title: '货件列表', componentName: 'AmazonShipmentView' }
+    meta: { title: 'FBA 发货管理', componentName: 'AmazonShipmentView' }
   },
   {
     path: '/amazon-inventory',

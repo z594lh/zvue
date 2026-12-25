@@ -317,7 +317,9 @@ export default {
       }
       inboundPlansLoading.value = true
       try {
-        const response = await getInboundPlanOptions()
+        const shop = taskForm.shop_id
+        const response = await getInboundPlanOptions(shop)
+        if (shop !== taskForm.shop_id) return
         if (response.data.status === 'success') {
           inboundPlans.value = response.data.data || []
         }
