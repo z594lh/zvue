@@ -144,7 +144,6 @@
     <template #footer><el-button @click="dataVisible = false">关闭</el-button></template>
   </el-dialog>
 
-  <AiConversationDialog ref="chatDialog"/>
 </template>
 
 <script setup>
@@ -152,7 +151,7 @@ import { computed, nextTick, onDeactivated, onUnmounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Bottom, Check, DataAnalysis, Download, Plus, QuestionFilled, Rank, Search, Setting, Top, ChatDotRound } from '@element-plus/icons-vue'
 import { exportPerformanceAnalysisMarkdown, getPerformanceAnalysisCandidates, getPerformanceAnalysisConfig, getPerformanceAnalysisData, savePerformanceAnalysisConfig } from '@/services/api.js'
-import AiConversationDialog from '@/components/ai/conversation/AiConversationDialog.vue'
+import { open as openAssistant } from '@/components/ai/conversation/assistant'
 import { performanceColorGuide, performanceMetricAttrs } from '@/utils/performanceMetricTone.js'
 
 defineProps({ canExport: { type: Boolean, default: false }, canAi: { type: Boolean, default: false } })
@@ -168,8 +167,7 @@ const dataVisible = ref(false), dataLoading = ref(false), dataError = ref(''), d
 const dataSearch = ref(''), page = ref(1), pageSize = ref(20), sortBy = ref('seller_sku'), sortOrder = ref('asc'), tableKey = ref(0)
 const changeMetric = ref(''), changeDirection = ref('')
 const exportingSku = ref('')
-const chatDialog=ref(null)
-const openChat = row => chatDialog.value?.open({...base.value,seller_sku:row.seller_sku,entry:'performance',report_date:dataResult.value?.report_date,days:period.value})
+const openChat = row => openAssistant({...base.value,seller_sku:row.seller_sku,entry:'performance',report_date:dataResult.value?.report_date,days:period.value})
 const periods = [1, 3, 7, 14, 30]
 let contextVersion = 0, configVersion = 0, candidateVersion = 0, dataVersion = 0, exportVersion = 0, candidateTimer = null, tagObserver = null
 const errorMessage = err => err.response?.data?.message || err.message || '操作失败'

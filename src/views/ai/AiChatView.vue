@@ -1,6 +1,6 @@
 <template>
   <main class="ai-chat-page">
-    <header class="page-heading"><div class="heading-main"><span class="heading-icon"><el-icon><ChatDotRound/></el-icon></span><div><span class="eyebrow">AI WORKSPACE</span><h1>商品 AI 对话</h1><p>围绕商品持续讨论，让 AI 按需查询资料、分析经营与优化方向。</p></div></div><el-button :icon="Refresh" :loading="loading" @click="refresh">刷新</el-button></header>
+    <header class="page-heading"><div class="heading-main"><span class="heading-icon"><el-icon><ChatDotRound/></el-icon></span><div><span class="eyebrow">AI WORKSPACE</span><h1>AI 助手</h1><p>选择商品发起讨论，或直接打开个人对话。</p></div></div><el-button type="primary" @click="show('center')">打开个人对话</el-button><el-button :icon="Refresh" :loading="loading" @click="refresh">刷新</el-button></header>
     <section class="catalog-card">
       <div class="filter-panel">
         <div class="filter-field search-field"><label>查找商品</label><el-input v-model="query" :prefix-icon="Search" placeholder="ASIN / SKU / 中文名 / Listing标题" clearable @keyup.enter="applyFilters" @clear="applyFilters"/></div>
@@ -19,20 +19,20 @@
         <el-table-column label="店铺 / 站点" min-width="145"><template #default="{row}"><div class="shop-name">{{ row.shop_name }}</div><span class="market-badge">美国站 · US</span></template></el-table-column>
         <el-table-column label="当前负责人" min-width="165"><template #default="{row}"><el-tag v-if="row.owner_conflict" type="danger" effect="light">归属记录异常</el-tag><div v-else-if="row.owner_id" class="owner-cell"><span class="owner-avatar" :class="{robot:row.owner_type==='ai'}">{{ row.owner_type==='ai'?'AI':(row.owner_name || '#').slice(0,1) }}</span><div><strong>{{ row.owner_name || `人员 #${row.owner_id}` }}</strong><small>{{ row.owner_type==='ai'?'AI运营账号':'当前已生效归属' }}</small></div></div><span v-else class="unassigned">未分配负责人</span></template></el-table-column>
         <el-table-column label="托管状态" width="155"><template #default="{row}"><el-tag round effect="light" :type="!row.is_managed?'info':row.enabled?'success':'warning'"><span class="status-dot"/>{{ row.is_managed?'已托管':'未托管' }}</el-tag><div class="status-note">{{ !row.is_managed?'仅人工发起分析':row.enabled?'每日任务已启用':'每日任务已暂停' }}</div></template></el-table-column>
-        <el-table-column label="操作" width="150" align="right" fixed="right"><template #default="{row}"><el-button type="primary" plain :icon="ChatDotRound" @click="dialog.open({shop_id:row.shop_id,asin:row.asin})">进入对话</el-button></template></el-table-column>
+        <el-table-column label="操作" width="150" align="right" fixed="right"><template #default="{row}"><el-button type="primary" plain :icon="ChatDotRound" @click="openAssistant({shop_id:row.shop_id,asin:row.asin})">进入对话</el-button></template></el-table-column>
         <template #empty><div class="catalog-empty"><el-icon><Search/></el-icon><strong>{{ error?'商品列表读取失败':'没有找到匹配的商品' }}</strong><span>{{ error?'请检查上方提示后重试。':'可以调整搜索、负责人或托管状态；这里只展示有权限访问的商品。' }}</span><el-button v-if="!error" link type="primary" @click="reset">清空筛选</el-button></div></template>
       </el-table>
       <footer class="catalog-footer"><span>未托管商品也可讨论或生成方案，不会自动开启每日托管。</span><el-pagination v-model:current-page="page" v-model:page-size="pageSize" :page-sizes="[20,50,100]" :total="total" layout="total, sizes, prev, pager, next" :disabled="loading" @current-change="load" @size-change="resizePage"/></footer>
     </section>
-    <AiConversationDialog ref="dialog"/>
   </main>
 </template>
 <script setup>
+import {show} from '@/components/ai/conversation/assistant'
 import {ref,onMounted,onBeforeUnmount} from 'vue'
 import {ChatDotRound,Refresh,Search,Picture,TopRight,InfoFilled,QuestionFilled} from '@element-plus/icons-vue'
 import {getAiProducts} from '@/services/ai/workspace'
-import AiConversationDialog from '@/components/ai/conversation/AiConversationDialog.vue'
-const query=ref(''),managed=ref('all'),shopId=ref(''),ownerId=ref(''),rows=ref([]),total=ref(0),loading=ref(false),error=ref(''),dialog=ref(null)
+import { open as openAssistant } from '@/components/ai/conversation/assistant'
+const query=ref(''),managed=ref('all'),shopId=ref(''),ownerId=ref(''),rows=ref([]),total=ref(0),loading=ref(false),error=ref('')
 const shops=ref([]),owners=ref([]),page=ref(1),pageSize=ref(20)
 let active=true,version=0,optionsReady=false
 /** 筛选、总数和分页统一由服务端计算；迟到结果不覆盖当前查询。 */

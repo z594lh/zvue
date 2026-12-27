@@ -19,14 +19,13 @@
     </template>
     <div class="chat-entry"><span>需要解释成本变化？输入ASIN后，让AI查询原生估算、历史月费和库龄分析。发送才会调用AI。</span><el-button :disabled="!validAsin || loading" @click="openChat">AI对话分析</el-button></div>
   </el-dialog>
-  <AiConversationDialog ref="chat" />
 </template>
 <script setup>
 import { computed, ref, onDeactivated, onBeforeUnmount } from 'vue'
 import { InfoFilled } from '@element-plus/icons-vue'
 import { readStorageFees } from '@/services/reports/storageFees'
-import AiConversationDialog from '@/components/ai/conversation/AiConversationDialog.vue'
-const visible = ref(false), shopId = ref(null), asin = ref(''), result = ref(null), error = ref(''), loading = ref(false), chat = ref(null)
+import { open as openAssistant } from '@/components/ai/conversation/assistant'
+const visible = ref(false), shopId = ref(null), asin = ref(''), result = ref(null), error = ref(''), loading = ref(false)
 const validAsin = computed(() => /^[A-Z0-9]{10}$/i.test(asin.value.trim()))
 const amount = value => value == null ? '—' : Number(value).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})
 let sequence = 0
@@ -37,7 +36,7 @@ async function load() {
   finally { if (ticket === sequence) loading.value = false }
 }
 function open(shop) { shopId.value = shop; asin.value = ''; visible.value = true; load() }
-function openChat() { const now = new Date(); now.setMonth(now.getMonth() + 1, 1); const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`; chat.value.open({ shop_id: shopId.value, asin: asin.value.trim().toUpperCase(), entry: 'storage', month }) }
+function openChat() { const now = new Date(); now.setMonth(now.getMonth() + 1, 1); const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`; openAssistant({ shop_id: shopId.value, asin: asin.value.trim().toUpperCase(), entry: 'storage', month }) }
 function close() { sequence++; visible.value = false; loading.value = false }
 defineExpose({ open, close })
 onDeactivated(close); onBeforeUnmount(close)

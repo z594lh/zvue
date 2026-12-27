@@ -20,7 +20,7 @@
 <script setup>
 import { computed,onBeforeUnmount,onMounted,ref } from 'vue'
 import { ElMessageBox } from 'element-plus'
-import { getAiPlanConfirmation,decideAiPlanActions,getAiConfirmedExecutions } from '@/services/api'
+import { getAiPlanConfirmation,decideAiPlanActions,getAiConfirmedExecutions } from '@/services/ai/assistant'
 import { conversationTime } from '@/utils/aiOperationConversation'
 import AiOperationExecutions from '@/components/AiOperationExecutions.vue'
 const props=defineProps({task:{type:Object,required:true},viewerId:{type:String,default:''},current:{type:Boolean,default:false},enabled:{type:Boolean,default:false},workerOnline:{type:Boolean,default:false}})

@@ -326,11 +326,17 @@ const routes = [
     meta: { title: 'AI · 提示词管理', componentName: 'AiPromptManagement', aiPermission:'ai_prompts:manage' }
   },
   {
+    path: '/ai/platform',
+    name:'AiPlatform',
+    component:()=>import('../views/ai/AiPlatform.vue'),
+    meta:{title:'AI · 模型与监控',componentName:'AiPlatform',aiPermission:'ai_tools:manage'}
+  },
+  {
     path: '/ai/tools',
     alias: '/tools/ai-operations/tools',
     name: 'AiToolManagement',
     component: () => import('../views/ai/AiToolManagement.vue'),
-    meta: { title: 'AI · 工具管理', componentName: 'AiToolManagement', aiPermission:'ai_tools:manage' }
+    meta: { title: 'AI · 工具中心', componentName: 'AiToolManagement', aiPermission:'ai_tools:manage' }
   },
   {
     path: '/ai/tools/:toolName/preview',

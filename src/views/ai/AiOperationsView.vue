@@ -1,7 +1,7 @@
 <template>
   <main class="managed-workbench">
-    <header class="managed-heading"><div><span class="eyebrow">AI STORE MANAGEMENT</span><h1>托管 ASIN</h1><p>自然语言交流，AI按需查询ERP，形成计划与连续观察。</p></div><div class="heading-actions"><el-tag type="warning" effect="plain">DeepSeek真实分析 · Amazon正式执行</el-tag><el-button type="primary" :disabled="!canAssign" :title="canAssign?'预约ASIN全部子SKU给AI运营':'需要AI托管权限'" @click="showAdd">＋ 添加托管ASIN</el-button></div></header>
-    <section class="schedule-card"><div class="schedule-clock">18:30 <small>北京时间 · 每日</small></div><div><strong>自然任务 → 工具查询 → 优化计划 → 每日自动执行 / 人工确认执行</strong><p>同ASIN统一排队；问答历史超限时另行压缩摘要。DeepSeek按实际调用计费；工具过程仅本次分析使用，不重复加入下次聊天。</p></div></section>
+    <header class="managed-heading"><div><span class="eyebrow">AI STORE MANAGEMENT</span><h1>托管 ASIN</h1><p>在「托管对话」中查看 AI 运营的每日分析，或向它发送商品指导。</p></div><div class="heading-actions"><el-tag type="warning" effect="plain">所选模型真实分析 · Amazon正式执行</el-tag><el-button type="primary" :disabled="!canAssign" :title="canAssign?'预约ASIN全部子SKU给AI运营':'需要AI托管权限'" @click="showAdd">＋ 添加托管ASIN</el-button></div></header>
+    <section class="schedule-card"><div class="schedule-clock">18:30 <small>北京时间 · 每日</small></div><div><strong>自然任务 → 工具查询 → 优化计划 → 每日自动执行 / 人工确认执行</strong><p>同ASIN统一排队；问答历史超限时另行压缩摘要。所选模型按实际调用计费；工具过程仅本次分析使用，不重复加入下次聊天。</p></div></section>
     <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
     <section class="managed-card">
       <div class="managed-filters"><el-input v-model="keyword" placeholder="搜索中文名、ASIN或SKU" clearable @keyup.enter="load(true)" /><el-select v-model="shopFilter" clearable placeholder="全部店铺" @change="load(true)"><el-option v-for="s in shops" :key="s.id" :value="s.id" :label="s.shop_name" /></el-select><el-select v-model="enabledFilter" clearable placeholder="全部托管状态" @change="load(true)"><el-option label="托管中" value="1" /><el-option label="已暂停" value="0" /></el-select><el-button :loading="loading" @click="load(true)">查询 / 刷新</el-button></div>
@@ -13,7 +13,7 @@
         <el-table-column label="操作" width="270" :fixed="wideScreen?'right':false">
           <template #header><span class="action-header">操作<el-tooltip content="运行今日会产生AI费用，并可能真实修改亚马逊；查看历史和同步归属不调用AI。" placement="top"><el-icon><QuestionFilled /></el-icon></el-tooltip></span></template>
           <template #default="{row}"><div class="operation-actions" @click.stop>
-            <el-tooltip content="查看该ASIN跨日的ERP与AI共享对话、真实消息时间和资料；可新建会话。打开不调用AI、不修改店铺。" placement="top"><el-button type="primary" plain :icon="ChatDotRound" size="small" @click="openChat(row)">AI对话</el-button></el-tooltip>
+            <el-tooltip content="查看 AI 运营的历史对话，向当前商品发送指导。托管人员共同可见。" placement="top"><el-button type="primary" plain :icon="ChatDotRound" size="small" @click="openChat(row)">托管对话</el-button></el-tooltip>
             <el-tooltip content="统一查看每日自动优化和人工生成方案的改动、确认与执行回读。旧版记录只显示提示。只读，不计费。" placement="top"><el-button class="history-action" :icon="Clock" size="small" @click="openHistory(row)">优化记录</el-button></el-tooltip>
             <el-tooltip content="把今天的托管加入统一队列，排在同ASIN当前作业之后；后台随后收费分析并真实执行。同日已有记录不重复入队。" placement="top"><span><el-button type="primary" :icon="VideoPlay" size="small" :loading="runningId===row.id" :disabled="!row.enabled || !row.executor_user_id || !row.ownership_consistent || !!runningId" @click="runToday(row)">运行今日</el-button></span></el-tooltip>
             <el-dropdown trigger="click" @command="command=>moreAction(command,row)"><el-button size="small">更多操作 ▾</el-button><template #dropdown><el-dropdown-menu><el-dropdown-item command="sync" :disabled="!row.enabled || !canAssign || row.ownership_consistent || !!changingId || !!runningId"><span title="仅预约全部子SKU的AI负责交接，不调用AI或修改亚马逊">同步AI负责归属</span></el-dropdown-item><el-dropdown-item command="toggle" :disabled="!!changingId || (!row.enabled && !canAssign)"><span :title="row.enabled?'停止后续任务，已提交操作不撤回，负责人不自动交回人工':'恢复后续每日真实托管，可能产生AI费用和真实修改'">{{ row.enabled?'暂停托管':'恢复托管' }}</span></el-dropdown-item></el-dropdown-menu></template></el-dropdown>
@@ -23,7 +23,7 @@
       <el-empty v-if="!loading && !rows.length" description="尚无托管商品，添加ASIN后可开始真实AI分析与正式执行" />
       <div class="managed-footer"><span>共 {{ total }} 个托管ASIN · 开启/恢复会预约全部子SKU给AI；15:00前变更次日生效，15:00起后天生效。暂停仅停止任务，不自动交回人工。</span><el-pagination v-if="total>20" v-model:current-page="page" :page-size="20" :total="total" layout="prev, pager, next" @current-change="load(false)" /></div>
     </section>
-    <AiConversationDialog ref="chatDialog"/>
+    <OperatorConversation ref="chatDialog" @detail="openDetail"/>
     <el-dialog v-if="selected" v-model="historyVisible" title="统一优化历史" width="min(1280px, calc(100% - 28px))" top="5vh" append-to-body class="ai-managed-history" :close-on-click-modal="false" @closed="closeHistory">
     <section class="daily-history">
       <div class="managed-heading"><div><span class="eyebrow">OPTIMIZATION HISTORY</span><h2>{{ selected.product_name || selected.asin }} · 统一优化历史</h2><p>{{ selected.asin }} · 每日自动优化、人工方案及其执行结果；普通讨论不列入，多批确认不重复计为多个方案。</p></div><el-button :loading="historyLoading" @click="loadHistory">刷新优化历史</el-button></div>
@@ -43,7 +43,7 @@
     </el-dialog>
     <el-dialog v-model="detailVisible" title="优化详情" width="min(1380px, calc(100% - 24px))" top="3vh" append-to-body destroy-on-close class="ai-managed-detail" :close-on-click-modal="false" @closed="closeDetail"><AiOperationDetail v-if="detailVisible && selectedRun" :run-id="selectedRun.id" :source="selectedRun.source" @open-chat="openLinkedChat" /></el-dialog>
     <el-dialog v-model="addVisible" title="添加托管ASIN" :width="wideScreen?'560px':'calc(100% - 28px)'" class="managed-add" :close-on-click-modal="false">
-      <p class="add-description">每天北京时间18:30参与托管，DeepSeek会真实分析并计费；ERP将根据方案真实修改Listing与广告并记录AI操作，可随时暂停后续任务。</p>
+      <p class="add-description">每天北京时间18:30参与托管，所选模型会真实分析并计费；ERP将根据方案真实修改Listing与广告并记录AI操作，可随时暂停后续任务。</p>
       <el-alert title="开启后预约全部有效子SKU给AI运营；北京时间15:00前变更默认次日生效，15:00起默认后天生效。历史绩效不回填；暂停不会自动交回人工。" type="info" :closable="false" show-icon style="margin-bottom:18px" />
       <el-form label-position="top"><el-form-item label="店铺"><el-select v-model="addShop" placeholder="选择店铺" @change="chooseShop"><el-option v-for="s in shops" :key="s.id" :value="s.id" :label="s.shop_name" /></el-select></el-form-item><el-form-item label="本店ASIN"><el-select v-model="addAsin" filterable :disabled="!addShop || optionsLoading" :loading="optionsLoading" placeholder="搜索中文名、ASIN或SKU"><el-option v-for="p in products" :key="p.asin" :value="p.asin" :label="(p.product_name || '未维护中文名')+' · '+p.asin+' · '+p.skus.join(' / ')" /></el-select></el-form-item></el-form>
       <el-alert v-if="addError" :title="addError" type="error" :closable="false" />
@@ -58,7 +58,8 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Clock, VideoPlay, QuestionFilled, ChatDotRound } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import AiOperationDetail from '@/components/AiOperationDetail.vue'
-import AiConversationDialog from '@/components/ai/conversation/AiConversationDialog.vue'
+import OperatorConversation from '@/components/ai/conversation/OperatorConversation.vue'
+import {minimize} from '@/components/ai/conversation/assistant'
 import { getUserPermissions, getAiOperationsOptions, getAiManagedAsins, addAiManagedAsin, updateAiManagedAsin, getAiManagedRuns, runAiManagedAsin } from '@/services/api.js'
 const router=useRouter(),userCodes=getUserPermissions(),canViewAll=userCodes.includes('performance:view_all'),canAssign=userCodes.includes('ai_operations:manage')
 /** 跳到同店铺、同AI人员的绩效筛选，不更改绩效数据或重新分析。 */
@@ -66,9 +67,13 @@ function viewPerformance(row){router.push({path:'/performance',query:{shop_id:St
 const wideScreen=ref(window.innerWidth>700)
 const chatDialog=ref(null)
 /** 从托管行独立打开跨日对话，不触发AI或每日流程。 */
-function openChat(row){chatDialog.value?.open({shop_id:row.shop_id,asin:row.asin})}
-/** 从每日详情定位原会话与方案，关闭旧弹框避免三层滚动。 */
-function openLinkedChat(info){const row=rows.value.find(r=>String(r.id)===String(info.managed_id)) || selected.value;if(!row)return;chatDialog.value?.open({shop_id:row.shop_id,asin:row.asin},{sessionId:String(info.conversation_id),planId:String(info.plan_id)});detailVisible.value=false;historyVisible.value=false}
+function openChat(row){minimize();chatDialog.value?.open(row)}
+function openLinkedChat(info){
+  const row=rows.value.find(r=>String(r.id)===String(info.managed_id)) || selected.value
+  if(!row || String(row.id)!==String(info.managed_id))return
+  detailVisible.value=false;historyVisible.value=false
+  openChat(row)
+}
 /** 配套归属与启停操作收进菜单，仍使用原权限和提示。 */
 function moreAction(command,row){if(command==='sync')syncOwner(row);else if(command==='toggle')toggle(row)}
 /** 跟随窗口宽度切换列表固定操作列，不改变弹框的当前记录。 */
@@ -150,8 +155,8 @@ async function syncOwner(row){
 async function runToday(row){
   if(runningId.value || !row.enabled)return
   runningId.value=row.id;error.value=''
-  try{await ElMessageBox.confirm('将把今日任务加入统一队列，后台随后调用DeepSeek（可能计费），并按每日方案真实修改Listing或关联广告。与人工分析/确认执行按同ASIN顺序处理；同日已有记录不重复入队。','运行今日 · 排队后真实运营',{confirmButtonText:'确认入队并授权每日执行',cancelButtonText:'取消',type:'warning',closeOnClickModal:false})}catch{runningId.value='';return}
-  try{const {data}=await runAiManagedAsin(row.id);if(active){ElMessage.info(data.data.reused?'今日记录已存在，未重复入队或提交':'今日任务已进入统一队列；后台稍后分析和执行，可在AI对话查看进度');await load();await openHistory(rows.value.find(r=>r.id===row.id) || row)}}
+  try{await ElMessageBox.confirm('将把今日任务加入统一队列，后台随后调用所选模型（可能计费），并按每日方案真实修改Listing或关联广告。与人工分析/确认执行按同ASIN顺序处理；同日已有记录不重复入队。','运行今日 · 排队后真实运营',{confirmButtonText:'确认入队并授权每日执行',cancelButtonText:'取消',type:'warning',closeOnClickModal:false})}catch{runningId.value='';return}
+  try{const {data}=await runAiManagedAsin(row.id);if(active){ElMessage.info(data.data.reused?'今日记录已存在，未重复入队或提交':'今日任务已进入统一队列；后台稍后分析和执行，可在托管对话查看进度');await load();await openHistory(rows.value.find(r=>r.id===row.id) || row)}}
   catch(e){if(active){error.value=message(e);await openHistory(row)}}
   finally{runningId.value=''}
 }

@@ -1,5 +1,6 @@
 <template>
   <div id="app">
+    <AssistantHost v-if="showTabBar" />
     <NavBar v-if="showTabBar" />
     <TabBar v-if="showTabBar" />
     <router-view v-slot="{ Component, route }">
@@ -13,6 +14,7 @@
 import { computed, onMounted } from 'vue'
 import { uiConfig, loadUiConfig } from '@/services/uiConfig.js'
 import { useRoute } from 'vue-router'
+import AssistantHost from '@/components/ai/conversation/AssistantHost.vue'
 import NavBar from '@/components/Navbar.vue'
 import TabBar from '@/components/TabBar.vue'
 import TabViewport from '@/components/workspace/TabViewport.vue'
@@ -21,6 +23,7 @@ import { useTabs } from '@/composables/useTabs.js'
 export default {
   name: 'App',
   components: {
+    AssistantHost,
     NavBar,
     TabBar,
     TabViewport

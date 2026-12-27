@@ -9,7 +9,21 @@
       <el-alert v-if="data.has_more || data.byte_limited" title="这是部分返回，不代表AI已看过其余资料；需要更多时请另作只读试查。" type="warning" :closable="false"/>
       <details v-if="data.source_coverage?.length" class="source-coverage"><summary>查看各类报告的来源 / 归档覆盖（不能跨报告相加）</summary><AiToolTable :rows="data.source_coverage" :columns="['kind','scope','total_objects','selected_objects','omitted_objects']"/></details>
 
-      <template v-if="module.tool==='get_asin_overview'">
+      <template v-if="detailFields[module.tool]">
+        <p v-if="data.source_limited" class="warning-note">超过本次归档条数，当前只展示已保留的记录。</p>
+        <p v-if="data.read_at" class="source-note">读取时间 {{ data.read_at }} · {{data.currency}}</p>
+        <p v-if="rows[0]?.source==='promotion_snapshot'" class="source-note">
+          {{rows[0].status==='missing'?'暂无促销快照，不能据此判断没有促销。':'促销快照（UTC） '+rows[0].captured_at+' · 匹配 '+rows[0].matches+' 项商品级优惠。'}}
+          日报均价可能包含估算，活动不代表每一单都享受优惠。
+        </p>
+        <el-table v-if="previewColumns.length" :data="pageRows.filter(r=>r.source!=='promotion_snapshot')" stripe scrollbar-always-on>
+          <el-table-column v-for="(key,i) in previewColumns" :key="key" :fixed="i===0?'left':false"
+            :label="labels[key]" :min-width="key==='age_buckets'?340:key.endsWith('_id')?185:135">
+            <template #default="{row}">{{displayValue(row,key)}}</template>
+          </el-table-column>
+        </el-table>
+      </template>
+      <template v-else-if="module.tool==='get_asin_overview'">
         <div class="identity-card"><span class="eyebrow">工具实际返回的商品范围</span><h3>{{ data.identity?.asin || 'ASIN未提供' }}</h3><AiToolValue :value="pick(data.identity,['shop_name','skus','currency','region'])"/></div>
         <h3>库存</h3><AiToolTable v-if="data.inventory?.length" :rows="data.inventory" :columns="['seller_sku','fulfillable_quantity','inbound_working_quantity','inbound_shipped_quantity','inbound_receiving_quantity','sync_time']"/><p v-else class="empty-note">本次未提供库存记录。</p>
         <h3 v-if="data.products?.length">商品资料</h3><AiToolTable v-if="data.products?.length" :rows="data.products" :columns="['product_name','sku','product_type']"/>
@@ -121,7 +135,7 @@ import FeeAmounts from './reports/storage-fees/FeeAmounts.vue'
 const props=defineProps({module:{type:Object,required:true},currency:{type:String,default:''},time:{type:Object,default:()=>({})},mode:{type:String,default:''}})
 const window=ref(''),selectedSku=ref(0),adKind=ref(''),metricGroup=ref('effect'),page=ref(1)
 const data=computed(()=>props.module.data),rows=computed(()=>Array.isArray(data.value?.rows)?data.value.rows:[])
-const state=computed(()=>moduleState(data.value)),failed=computed(()=>!data.value || !!data.value.error || ['error','failed','too_large','budget_exceeded','empty','unavailable','disabled'].includes(data.value.status))
+const state=computed(()=>data.value?.status==='empty'?'当前范围没有匹配记录':moduleState(data.value)),failed=computed(()=>!data.value || !!data.value.error || ['error','failed','too_large','budget_exceeded','empty','unavailable','disabled'].includes(data.value.status))
 const windows=computed(()=>actualWindows(rows.value)),businessRow=computed(()=>rows.value[selectedSku.value]),businessPeriod=computed(()=>periodAt(businessRow.value || {},window.value))
 const businessPeriods=computed(()=>matrixRows(businessRow.value?.periods).map(r=>({...r,coverage:businessRow.value.periods.coverage?.[r.window]})))
 const adKinds=computed(()=>[...new Set(rows.value.map(reportKind).filter(Boolean))]),adsRows=computed(()=>rows.value.filter(r=>!adKind.value || reportKind(r)===adKind.value))
@@ -129,6 +143,32 @@ const adColumns=computed(()=>[...(!adKind.value && adKinds.value.length>1?['kind
 const keywordColumns=computed(()=>['keyword',...(props.module.tool==='read_keyword_history'?['snapshot']:[]),...(metricGroup.value==='effect'?['organic_rank','sponsored_rank','traffic_share','organic_share','sponsored_share']:['weekly_impressions','monthly_searches','monthly_purchases','purchase_rate','ppc'])])
 const listingFields=['item_name','title_differentiation','bullet_point','product_description','generic_keyword']
 const priceRows=computed(()=>props.module.tool==='simulate_price'?[data.value]:rows.value.slice((page.value-1)*10,page.value*10))
+const detailFields={
+  read_inbound_plans:['name','sku','status','plan_quantity','allocated_quantity','packed_quantity','pending_quantity','inbound_plan_id','created_at','sync_time'],
+  read_shipments:['shipment_confirmation_id','sku','status','destination_warehouse_id','quantity','allocated_quantity','packed_quantity','shipment_id','inbound_plan_id','sync_time'],
+  read_headway:['report_date','sku','sales_qty','headway_cost'],
+  read_ad_groups:['campaign','name','state','default_bid','group_id','campaign_id','synced_at'],
+  read_inventory_history:['snapshot_date','sku','available','inbound','age_buckets','fnsku','data_at'],
+  read_competitor_prices:['record_date','bound_asin','sampled_asin','price','prime_price'],
+  read_sku_profit:['report_date','sku','sales_qty','sales_amount','avg_selling_price','net_profit','profit_margin','gross_profit','product_cost','fba_fees','platform_fees','ad_cost','headway_cost','refund_amount','other_fees'],
+  read_promotions:['sku','report_date','sales_qty','avg_selling_price','sales_amount','promotionTitle','promotionType','benefit','schedule','status','customerSegments','purchaseRequirements']
+}
+const labels={
+  name:'名称',sku:'SKU',status:'状态',plan_quantity:'计划数量',allocated_quantity:'分配数量',packed_quantity:'装箱数量',pending_quantity:'待分配数量',
+  inbound_plan_id:'入库计划编号',created_at:'创建时间',sync_time:'同步时间',shipment_confirmation_id:'货件编号',destination_warehouse_id:'目的仓',quantity:'数量',shipment_id:'货件 ID',
+  report_date:'日报日期',sales_qty:'销量',headway_cost:'分摊头程费用',campaign:'广告活动',state:'状态',default_bid:'默认竞价',group_id:'广告组编号',campaign_id:'广告活动编号',
+  synced_at:'同步时间',snapshot_date:'快照日期',available:'可售',inbound:'在途',age_buckets:'库龄分布（区间有重叠）',fnsku:'FNSKU',data_at:'数据时间',
+  record_date:'采集日期',bound_asin:'绑定 ASIN',sampled_asin:'采集 ASIN',price:'售价',prime_price:'会员价',sales_amount:'销售额',avg_selling_price:'日报成交均价',
+  net_profit:'净利润',profit_margin:'利润率（原值）',gross_profit:'毛利润',product_cost:'商品成本',fba_fees:'配送费',platform_fees:'平台费',ad_cost:'广告费',refund_amount:'退款',other_fees:'其他费用',
+  promotionTitle:'促销名称',promotionType:'促销类型',benefit:'促销权益',schedule:'活动时间',customerSegments:'适用人群',purchaseRequirements:'购买条件'
+}
+const previewColumns=computed(()=>detailFields[props.module.tool]?.filter(k=>rows.value.some(row=>row[k]!=null)) || [])
+function displayValue(row,key){
+  const value=row[key]
+  if(key==='age_buckets' && Array.isArray(value))return value.map(r=>r.tier+' 天 · '+r.quantity+' 件').join(' / ')
+  if(typeof value==='object' && value!=null)return JSON.stringify(value)
+  return value??'—'
+}
 const pageRows=computed(()=>rows.value.slice((page.value-1)*10,page.value*10))
 const cardMode=computed(()=>!['read_business','read_advertising','read_keywords','read_keyword_history','get_asin_overview'].includes(props.module.tool))
 const gaps=computed(()=>data.value?.gaps ?? data.value?.data_gaps)

@@ -43,7 +43,7 @@ export function buildChatTimeline(items){
     if(!owner && internal.length){
       const first=internal[0],hasModel=internal.some(r=>['model_request','model_response','data_response'].includes(r.event_type))
       const running=records.some(r=>r.task && ['queued','running'].includes(r.task.status))
-      owner={...first,role:hasModel?'assistant':'erp',title:hasModel?'DeepSeek · 过程记录':'ERP · 关联执行记录',text:'',records:[],auxiliary:false,processOnly:true,
+      owner={...first,role:hasModel?'assistant':'erp',title:hasModel?'AI · 过程记录':'ERP · 关联执行记录',text:'',records:[],auxiliary:false,processOnly:true,
         processNote:hasModel?(running?'AI正在处理，尚未收到最终回复；以下为已保存的调用记录。':'当前记录尚无可展示的最终回复，可展开过程或加载更早消息核对。'):'原方案回复未在当前分页中，执行反馈已保留，可加载更早消息查看。'}
       timeline.push(owner)
     }
@@ -54,6 +54,7 @@ export function buildChatTimeline(items){
     }
   }
   for(const row of timeline){
+    if(row.imported)row.records=[]
     row.records.sort(compareId)
     // 即使分页仅载最终回复，也能用其真实ID读取所属任务的完整轮次。
     row.nativeTrace=!row.legacy && row.role==='assistant' && row.records.some(r=>r.engine==='native-tools-v1' && ['model_request','model_response','data_response'].includes(r.event_type))

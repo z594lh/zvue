@@ -12,9 +12,6 @@ const api = axios.create({
 
 
 // 人工建议确认只登记不可变决策和执行任务；GET始终只读，不自动重试真实修改。
-export const getAiPlanConfirmation = (id) => api.get(`/ai-operations/plans/${id}/confirmation`, { timeout: 15000 });
-export const decideAiPlanActions = (id,data) => api.post(`/ai-operations/plans/${id}/confirmation`, data, { timeout: 20000 });
-export const getAiConfirmedExecutions = (id) => api.get(`/ai-operations/plans/${id}/confirmation/executions`, { timeout: 15000 });
 
 export const getConfig = () => {
   return api.get('/config');
@@ -67,26 +64,19 @@ export const runAiManagedAsin = (id) => api.post(`/ai-operations/managed/${encod
 export const getAiManagedRun = (id) => api.get(`/ai-operations/runs/${encodeURIComponent(id)}`, { timeout: 20000 });
 export const getAiOptimizationDetail = (source,id) => api.get(`/ai-operations/history/${encodeURIComponent(source)}/${encodeURIComponent(id)}`,{timeout:20000});
 // 独立共享会话：所有GET只读；新建仅归档/切换，不调用AI、不重跑当天任务。
-export const getAiConversationMessages = (id, params) => api.get(`/ai-operations/conversations/${encodeURIComponent(id)}/messages`, { params, timeout: 20000 });
-export const getAiConversationOriginal = (id, message) => api.get(`/ai-operations/conversations/${encodeURIComponent(id)}/messages/${encodeURIComponent(message)}`, { timeout: 20000 });
 // 工具目录管理只修改新任务可见性；会话记忆读取不会触发付费摘要。
-export const getAiTools = () => api.get('/ai-operations/tools', {timeout:20000});
+export const getAiTools = () => api.get('/ai/tools', {timeout:20000});
 // 只读查看工具资料来源/实际回包，试查不会收费或执行优化。
-export const getAiToolSources = (name, params) => api.get(`/ai-operations/tools/${encodeURIComponent(name)}/sources`, {params,timeout:30000});
-export const previewAiTool = (name, body) => api.post(`/ai-operations/tools/${encodeURIComponent(name)}/preview`, body, {timeout:60000});
+export const getAiToolSources = (name, params) => api.get(`/ai/tools/${encodeURIComponent(name)}/sources`, {params,timeout:30000});
+export const previewAiTool = (name, body) => api.post(`/ai/tools/${encodeURIComponent(name)}/preview`, body, {timeout:60000});
 // 精简提示词：预览不收费；发布只影响后续准备的任务，不覆盖历史原文。
-export const getAiPrompts = () => api.get('/ai-operations/prompts', {timeout:20000});
-export const publishAiPrompts = body => api.put('/ai-operations/prompts',body,{timeout:20000});
-export const getAiPromptVersions = () => api.get('/ai-operations/prompts/versions',{timeout:20000});
-export const previewAiPrompts = body => api.post('/ai-operations/prompts/preview',body,{timeout:20000});
-export const getAiToolStatistics = (params) => api.get('/ai-operations/tools/statistics', {params,timeout:30000});
-export const getAiToolRounds = (sessionId,messageId) => api.get(`/ai-operations/conversations/${sessionId}/messages/${messageId}/rounds`, {timeout:30000});
-export const updateAiTool = (name,body) => api.put(`/ai-operations/tools/${encodeURIComponent(name)}`, body, {timeout:20000});
-export const getAiConversationMemory = id => api.get(`/ai-operations/conversations/${encodeURIComponent(id)}/memory`, {timeout:20000});
+export const getAiPrompts = () => api.get('/ai/prompts', {timeout:20000});
+export const publishAiPrompts = body => api.put('/ai/prompts',body,{timeout:20000});
+export const getAiPromptVersions = () => api.get('/ai/prompts/versions',{timeout:20000});
+export const previewAiPrompts = body => api.post('/ai/prompts/preview',body,{timeout:20000});
+export const getAiToolStatistics = (params) => api.get('/ai/tools/statistics', {params,timeout:30000});
+export const updateAiTool = (name,body) => api.put(`/ai/tools/${encodeURIComponent(name)}`, body, {timeout:20000});
 // 人工问题只登记后台任务；取消/轮询不重发AI或执行Amazon修改。
-export const sendAiConversationMessage = (id, data) => api.post(`/ai-operations/conversations/${encodeURIComponent(id)}/messages`, data, {timeout:20000});
-export const getAiChatTask = (id) => api.get(`/ai-operations/tasks/${encodeURIComponent(id)}`, {timeout:20000});
-export const cancelAiChatTask = (id) => api.post(`/ai-operations/tasks/${encodeURIComponent(id)}/cancel`, {}, {timeout:20000});
 // 仅补原方案明确未发送的广告，不重新收费分析；结果未知时不能借此重发。
 export const retryAiUnsentAds = (id, executions) => api.post(`/ai-operations/runs/${encodeURIComponent(id)}/retry-ads`, { executions, confirm_execute: true }, { timeout: 600000 });
 export const getListingPerformanceConfig = () => api.get('/performance/config');
@@ -245,6 +235,7 @@ export const setAuthToken = (token) => {
   } else {
     delete api.defaults.headers.common['Authorization'];
     localStorage.removeItem('auth_token');
+    window.dispatchEvent(new Event('erp-auth-change'));
   }
 };
 
@@ -270,6 +261,7 @@ const PERMISSIONS_KEY = 'user_permissions';
 export const setUserPermissions = (permissions) => {
   if (permissions && Array.isArray(permissions)) {
     localStorage.setItem(PERMISSIONS_KEY, JSON.stringify(permissions));
+    window.dispatchEvent(new Event('erp-auth-change'));
   }
 };
 

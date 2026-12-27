@@ -27,7 +27,7 @@
 
 <script setup>
 import { nextTick,onBeforeUnmount,ref,watch } from 'vue'
-import { getAiToolRounds } from '@/services/api'
+import { getAiToolRounds } from '@/services/ai/assistant'
 import { conversationTime as time } from '@/utils/aiOperationConversation'
 const props=defineProps({sessionId:{type:String,required:true},messageId:{type:String,required:true},version:{type:String,default:''}})
 const emit=defineEmits(['original']),opened=ref(false),loading=ref(false),error=ref(''),info=ref(null),expanded=ref({})
