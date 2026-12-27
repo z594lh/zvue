@@ -1,6 +1,6 @@
 <template>
   <main class="ai-tool-page" v-loading="loading">
-    <header><div><span>AI · TOOLS</span><h1>AI 工具中心</h1></div><div><el-button @click="router.push('/ai/platform')">模型与监控</el-button><el-button :loading="loading" @click="load">刷新</el-button></div></header>
+    <header><div><span>AI · TOOLS</span><h1>AI 工具中心</h1></div><div><el-button v-if="platform" @click="router.push('/ai/platform')">模型与监控</el-button><el-button :loading="loading" @click="load">刷新</el-button></div></header>
     <el-alert v-if="error" :title="error" type="error" :closable="false" />
     <p class="tool-lead">AI 会按问题自主选择工具，查阅已授权的 ERP 数据。点击「查看数据」可试查，或核对 AI 实际收到的内容。</p>
     <details class="tool-guide"><summary><strong>看懂AI能查什么，也能核对实际返回</strong></summary><p>「说明 / 参数」查看中文用途、参数默认值和示例，原始Schema保留给技术核对。「查看数据」可试查ERP资料，或查看AI当时真正收到的返回，不收费、不执行修改。</p><p>AI查询默认最多1000条，来源省略量、字节预算与续查位置均会披露；页面表格每页10条，两者互不影响。概览仍是摘要，不能当完整明细。工具开关与说明只影响后续新任务。</p></details>
@@ -27,6 +27,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { usePlatformAccess } from '@/services/ai/usePlatformAccess'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import { getAiTools, updateAiTool } from '@/services/api'
 import AiToolStatistics from '@/components/AiToolStatistics.vue'
@@ -35,6 +36,7 @@ const categories=['全部','商品','经营','广告','库存','物流','竞品'
 const belongs=(row,key)=>key==='全部'||row.category===key||(key==='库存' && row.name==='get_asin_overview')
 const tab=ref('directory')
 const detailTab=ref('settings')
+const { platform } = usePlatformAccess()
 const router=useRouter(),loading=ref(false),saving=ref(false),error=ref(''),saveError=ref(''),rows=ref([]),keyword=ref(''),group=ref(''),visible=ref(false),chosen=ref(null),form=ref({})
 const filtered=computed(()=>rows.value.filter(row=>belongs(row,domain.value) && (!group.value || row.group===group.value) && [row.name,row.label,row.description,row.category,row.topics].join(' ').toLowerCase().includes(keyword.value.toLowerCase())))
 let active=true

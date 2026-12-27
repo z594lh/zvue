@@ -9,7 +9,8 @@
             {{ item.label }}
           </RouterLink>
         </template>
-        <el-tooltip content="刷新当前位置数据" placement="bottom" :show-after="250">
+        <el-tag v-if="!hasPermission('cpc:manage')" size="small" type="info">只读</el-tag>
+        <el-tooltip v-else content="刷新当前位置数据" placement="bottom" :show-after="250">
           <span class="sync-control">
             <el-button class="sync-button" plain circle type="primary" :icon="Refresh" :loading="syncing" :loading-icon="Refresh" :disabled="!selectedShopId || syncing" :aria-busy="syncing" aria-label="刷新当前位置数据" @click="handleSync" />
           </span>
@@ -58,6 +59,7 @@
 
 <script setup>
 /* eslint-disable no-undef */
+import { hasPermission } from '@/composables/usePermission'
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'

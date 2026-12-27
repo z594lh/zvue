@@ -26,7 +26,7 @@
       <div class="actions">
         <el-button :icon="Refresh" circle title="刷新用量" :loading="busy" @click="load"/>
         <el-button v-if="data?.editable" round :disabled="busy||!data.total.unpriced" @click="openPreview">历史补算</el-button>
-        <el-button round color="#15171c" :disabled="busy||!data?.total.calls" :loading="saving" @click="download">导出 Excel</el-button>
+        <el-button v-if="data?.exportable" round color="#15171c" :disabled="busy||!data?.total.calls" :loading="saving" @click="download">导出 Excel</el-button>
       </div>
     </div>
     <el-alert v-if="error" type="error" :title="error" :closable="false"/>
@@ -46,7 +46,7 @@
       <UsageCharts :data="data"/>
       <UsageTable :data="data" :params="applied" @filter="drill"/>
     </div>
-    <el-dialog v-model="visible" title="历史费用补算" width="min(520px,94vw)" append-to-body :close-on-click-modal="false"
+    <el-dialog v-if="data?.editable" v-model="visible" title="历史费用补算" width="min(520px,94vw)" append-to-body :close-on-click-modal="false"
       :show-close="!calculating" :close-on-press-escape="!calculating">
       <p>{{applied.start}} 至 {{applied.end}} · 当前筛选范围内 {{num(total?.unpriced)}} 次未计价。</p>
       <p>按选定版本估算用量完整且费率匹配的请求。已计价记录保持不变，确认后无法重复补算。</p>

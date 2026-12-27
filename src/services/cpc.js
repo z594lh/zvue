@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { hasPermission } from '@/composables/usePermission'
 import { ElMessage } from 'element-plus'
 
 const api = axios.create({
@@ -7,8 +8,15 @@ const api = axios.create({
   headers: { 'Content-Type': 'application/json' }
 })
 
-// 否定投放由后端验证登录，逐次读取 Token，避免登录/退出后沿用旧凭证。
+// 竞价建议使用 POST 查询，其余写入需要广告管理权限。
 api.interceptors.request.use(config => {
+  const reading = config.method === 'get' || (config.method === 'post' &&
+    ['/keywords/bid-recommendations', '/targets/bid-recommendations'].includes(config.url))
+  if (!hasPermission('amazon_listings:page') || (!reading && !hasPermission('cpc:manage'))) {
+    const message = '当前账号没有此广告操作权限'
+    ElMessage.warning(message)
+    throw new Error(message)
+  }
   const token = localStorage.getItem('auth_token')
   if (token) config.headers.Authorization = `Bearer ${token}`
   if (['post', 'put', 'delete'].includes(config.method) && !config.headers['X-Request-ID']) {

@@ -329,7 +329,7 @@ const routes = [
     path: '/ai/platform',
     name:'AiPlatform',
     component:()=>import('../views/ai/AiPlatform.vue'),
-    meta:{title:'AI · 模型与监控',componentName:'AiPlatform',aiPermission:'ai_tools:manage'}
+    meta:{title:'AI · 模型与监控',componentName:'AiPlatform',aiPermission:'ai_platform:view'}
   },
   {
     path: '/ai/tools',
@@ -409,6 +409,13 @@ router.beforeEach(async (to, from, next) => {
   }
 
   // 2. 权限检查（从 /api/menus 缓存中动态查找 permission_code）
+  if (to.path.startsWith('/cpc/')) {
+    const permissions = getUserPermissions()
+    const creating = ['CpcCreateCampaign', 'CpcCreateGroup'].includes(to.name)
+    if (!permissions.includes('amazon_listings:page') || (creating && !permissions.includes('cpc:manage'))) {
+      return next('/403')
+    }
+  }
   if (to.meta.aiPermission && !getUserPermissions().includes(to.meta.aiPermission)) {
     return next('/403')
   }

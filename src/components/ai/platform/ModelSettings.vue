@@ -54,7 +54,7 @@
       </div>
     </template>
     <div class="strip">
-      <span class="hint">{{state?.editable?'发布后从下一次准备模型请求的任务起生效，历史费用保留原费率。':'发布需要同时具备工具和提示词管理权限。'}}</span>
+      <span class="hint">{{state?.editable?'发布后从下一次准备模型请求的任务起生效，历史费用保留原费率。':'当前仅可查看，发布需要「模型配置 · 修改」权限。'}}</span>
       <div><el-button @click="refresh">重新读取</el-button><el-button type="primary" :disabled="!state?.editable || !dirty" @click="save">发布配置</el-button></div>
     </div>
   </section>

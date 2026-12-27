@@ -8,7 +8,7 @@
     <!-- 操作栏 -->
     <div class="search-card">
       <div class="search-form">
-        <el-button type="primary" @click="openDialog()">
+        <el-button type="primary" v-if="hasPermission('shops:create')" @click="openDialog()">
           <el-icon><Plus /></el-icon>
           新增店铺
         </el-button>
@@ -60,11 +60,11 @@
 
         <el-table-column label="操作" width="220" fixed="right" align="center">
           <template #default="scope">
-            <el-button type="primary" link size="small" @click="openDialog(scope.row)">
+            <el-button type="primary" link size="small" v-if="hasPermission('shops:edit')" @click="openDialog(scope.row)">
               编辑
             </el-button>
             <el-button
-              v-if="scope.row.is_default !== 1 && scope.row.status === 1"
+              v-if="hasPermission('shops:set_default') && scope.row.is_default !== 1 && scope.row.status === 1"
               type="success"
               link
               size="small"
@@ -72,7 +72,7 @@
             >
               设为默认
             </el-button>
-            <el-button type="danger" link size="small" @click="handleDelete(scope.row)">
+            <el-button type="danger" link size="small" v-if="hasPermission('shops:delete')" @click="handleDelete(scope.row)">
               删除
             </el-button>
           </template>
@@ -139,7 +139,7 @@
         <!-- 广告 API 授权（仅编辑已有店铺时可用） -->
         <el-form-item v-if="isEdit" label="广告 API">
           <div class="ads-box">
-            <div v-if="!formData.ads_refresh_token" class="ads-status">
+            <div v-if="!formData.ads_authorized" class="ads-status">
               <span class="ads-dot ads-dot--off"></span>
               <span class="ads-text">未授权</span>
               <el-button type="primary" size="small" :loading="adsAuthLoading" @click="handleAuthorizeAds">
@@ -150,10 +150,6 @@
               <div class="ads-row">
                 <span class="ads-dot ads-dot--on"></span>
                 <span class="ads-text">已授权</span>
-              </div>
-              <div class="ads-row ads-row--detail">
-                <span class="ads-label">Refresh Token：</span>
-                <span class="ads-value">{{ maskToken(formData.ads_refresh_token) }}</span>
               </div>
               <div class="ads-row ads-row--detail">
                 <span class="ads-label">Profile ID：</span>
@@ -224,7 +220,7 @@
         </el-form-item>
 
         <el-form-item label="设为默认">
-          <el-switch v-model="formData.is_default" :active-value="1" :inactive-value="0" />
+          <el-switch v-model="formData.is_default" :disabled="!hasPermission('shops:set_default')" :active-value="1" :inactive-value="0" />
           <span class="form-tip">开启后自动取消其他店铺的默认状态</span>
         </el-form-item>
       </el-form>
@@ -298,7 +294,8 @@
 </template>
 
 <script>
-import { ref, reactive, onMounted } from 'vue'
+import { hasPermission } from '@/composables/usePermission'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, QuestionFilled, InfoFilled, CopyDocument } from '@element-plus/icons-vue'
 import {
@@ -339,7 +336,7 @@ export default {
       region: '',
       is_default: 0,
       credential_group_id: null,
-      ads_refresh_token: '',
+      ads_authorized: false,
       ads_profile_id: ''
     })
 
@@ -397,13 +394,13 @@ export default {
       }
     }
 
-    const formRules = {
+    const formRules = computed(() => ({
       shop_name: [{ required: true, message: '请输入店铺名称', trigger: 'blur' }],
       seller_id: [{ required: true, message: '请输入 Seller ID', trigger: 'blur' }],
-      sp_refresh_token: [{ required: true, message: '请输入 SP-API Refresh Token', trigger: 'blur' }],
+      sp_refresh_token: [{ required: !isEdit.value, message: '请输入 SP-API Refresh Token', trigger: 'blur' }],
       marketplace_id: [{ required: true, message: '请选择 Marketplace ID', trigger: 'change' }],
       region: [{ required: true, message: '请选择区域', trigger: 'change' }]
-    }
+    }))
 
     // 获取店铺列表
     const fetchShopList = async () => {
@@ -425,6 +422,9 @@ export default {
 
     // 打开对话框
     const openDialog = async (row = null) => {
+      adsAuthVisible.value = adsProfilesVisible.value = false
+      adsAuthUrl.value = ''
+      adsProfiles.value = []
       isEdit.value = !!row
       if (row) {
         currentId.value = row.id
@@ -435,7 +435,7 @@ export default {
         formData.region = row.region || ''
         formData.is_default = row.is_default || 0
         formData.credential_group_id = row.credential_group_id || null
-        formData.ads_refresh_token = ''
+        formData.ads_authorized = false
         formData.ads_profile_id = ''
         dialogVisible.value = true
         await loadShopDetail(row.id)
@@ -450,11 +450,13 @@ export default {
     const loadShopDetail = async (id) => {
       try {
         const response = await getShop(id)
+        if (!dialogVisible.value || id !== currentId.value) return false
         if (response.data.status === 'success' && response.data.data) {
           const detail = response.data.data
           formData.credential_group_id = detail.credential_group_id ?? formData.credential_group_id
-          formData.ads_refresh_token = detail.ads_refresh_token || ''
+          formData.ads_authorized = !!detail.ads_authorized
           formData.ads_profile_id = detail.ads_profile_id || ''
+          return true
         }
       } catch (error) {
         console.error('获取店铺详情失败:', error)
@@ -470,10 +472,10 @@ export default {
       formData.region = ''
       formData.is_default = 0
       formData.credential_group_id = null
-      formData.ads_refresh_token = ''
+      formData.ads_authorized = false
       formData.ads_profile_id = ''
       if (formRef.value) {
-        formRef.value.resetFields()
+        formRef.value.clearValidate()
       }
     }
 
@@ -491,10 +493,6 @@ export default {
             marketplace_id: formData.marketplace_id,
             region: formData.region,
             is_default: formData.is_default
-          }
-
-          if (formData.credential_group_id) {
-            payload.credential_group_id = formData.credential_group_id
           }
 
           // 编辑模式下，sp_refresh_token 留空则不传给后端，避免覆盖原值
@@ -572,19 +570,14 @@ export default {
       }
     }
 
-    // 脱敏显示 token
-    const maskToken = (token) => {
-      if (!token) return ''
-      if (token.length <= 8) return '●●●●'
-      return `${token.slice(0, 4)}●●●●${token.slice(-4)}`
-    }
-
     // 获取广告 API 授权链接
     const handleAuthorizeAds = async () => {
       if (!currentId.value) return
       adsAuthLoading.value = true
       try {
-        const response = await getAdsAuthorizeUrl(currentId.value)
+        const id = currentId.value
+        const response = await getAdsAuthorizeUrl(id)
+        if (!dialogVisible.value || id !== currentId.value) return
         if (response.data.status === 'success' && response.data.data) {
           adsAuthUrl.value = response.data.data.authorize_url || ''
           adsAuthVisible.value = true
@@ -627,9 +620,9 @@ export default {
       if (!currentId.value) return
       adsCheckLoading.value = true
       try {
-        await loadShopDetail(currentId.value)
-        if (formData.ads_refresh_token) {
-          ElMessage.success('授权成功，已获取广告 Refresh Token')
+        if (!await loadShopDetail(currentId.value)) return
+        if (formData.ads_authorized) {
+          ElMessage.success('当前店铺已有广告授权')
           adsAuthVisible.value = false
         } else {
           ElMessage.warning('尚未检测到授权，请确认已在紫鸟浏览器中完成授权后再试')
@@ -644,7 +637,9 @@ export default {
       if (!currentId.value) return
       adsProfilesLoading.value = true
       try {
-        const response = await getAdsProfiles(currentId.value)
+        const id = currentId.value
+        const response = await getAdsProfiles(id)
+        if (!dialogVisible.value || id !== currentId.value) return
         if (response.data.status === 'success') {
           adsProfiles.value = response.data.data || []
           selectedProfileId.value = formData.ads_profile_id || ''
@@ -665,13 +660,13 @@ export default {
       if (!currentId.value || !selectedProfileId.value) return
       adsProfileSaving.value = true
       try {
-        const response = await setAdsProfile({
-          shop_id: currentId.value,
-          profile_id: selectedProfileId.value
-        })
+        const id = currentId.value
+        const profile = selectedProfileId.value
+        const response = await setAdsProfile({ shop_id: id, profile_id: profile })
+        if (!dialogVisible.value || id !== currentId.value) return
         if (response.data.status === 'success') {
           ElMessage.success('Profile 已保存')
-          formData.ads_profile_id = selectedProfileId.value
+          formData.ads_profile_id = profile
           adsProfilesVisible.value = false
         } else {
           ElMessage.error(response.data.message || '保存失败')
@@ -729,7 +724,7 @@ export default {
       adsProfilesLoading,
       selectedProfileId,
       adsProfileSaving,
-      maskToken,
+      hasPermission,
       handleAuthorizeAds,
       copyAuthUrl,
       handleCheckAdsStatus,
