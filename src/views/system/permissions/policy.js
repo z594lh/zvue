@@ -1,5 +1,6 @@
 // 模块标识沿用数据库原值，未登记的新模块仍能检索、授权和编辑。
 const modules = {
+  shop_finance: '店铺财务',
   ai: 'AI', 'Artificial Intelligence': 'AI 图片', amazon_inbound_plans: '入库计划',
   amazon_inventory: '亚马逊库存', amazon_invoice_export: '发票导出', amazon_listings: 'Listing 管理',
   amazon_orders: '亚马逊订单', amazon_shipments: '亚马逊仓库', daily_reports: '运营日报',

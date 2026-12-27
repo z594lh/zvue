@@ -99,6 +99,12 @@ const routes = [
     meta: { title: '图片库', componentName: 'ImageGalleryView' }
   },
   {
+    path: '/finance/shop-finance',
+    name: 'ShopFinance',
+    component: () => import('@/views/finance/shop/ShopFinance.vue'),
+    meta: { title: '店铺财务', componentName: 'ShopFinance' }
+  },
+  {
     path: '/transactions',
     name: 'Transactions',
     component: TransactionView,
@@ -447,6 +453,9 @@ router.beforeEach(async (to, from, next) => {
     return next('/403')
   }
   if (to.path === '/amazon-listing-assignments' && !getUserPermissions().includes('amazon_listings:assign')) {
+    return next('/403')
+  }
+  if (to.name === 'ShopFinance' && !getUserPermissions().includes('shop_finance:view')) {
     return next('/403')
   }
   if (to.path === '/performance' && !getUserPermissions().some(code => ['performance:view_self', 'performance:view_all'].includes(code))) {

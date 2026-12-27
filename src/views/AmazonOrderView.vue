@@ -403,7 +403,8 @@
 </template>
 
 <script>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, onActivated } from 'vue'
+import { useRoute, onBeforeRouteLeave } from 'vue-router'
 import { useListQuerySync } from '@/composables/useListQuerySync.js'
 import { ElMessage } from 'element-plus'
 import { Search, Refresh, RefreshRight, View, ShoppingCart } from '@element-plus/icons-vue'
@@ -452,7 +453,9 @@ export default {
       total: 0
     })
 
-    const { initFromQuery, syncQuery, watchQuery } = useListQuerySync({
+    const route = useRoute()
+    const { initFromQuery, syncQuery } = useListQuerySync({
+      shop_id: { get: () => selectedShopId.value, set: v => { selectedShopId.value = shopList.value.find(shop => String(shop.id) === v)?.id ?? null } },
       page: { get: () => pagination.page, set: v => pagination.page = v, type: 'number', default: 1 },
       page_size: { get: () => pagination.page_size, set: v => pagination.page_size = v, type: 'number', default: 20 },
       order_status: { get: () => searchForm.order_status, set: v => searchForm.order_status = v },
@@ -484,13 +487,18 @@ export default {
     }
 
     // 获取订单列表
+    let requestId = 0
     const fetchOrders = async () => {
+      const id = ++requestId
       if (!selectedShopId.value) {
+        orders.value = []
+        pagination.total = 0
+        loading.value = false
         ElMessage.warning('请选择店铺')
         return
       }
 
-      syncQuery()
+      if (route.name === 'AmazonOrders') syncQuery()
       loading.value = true
       try {
         const params = {
@@ -517,6 +525,7 @@ export default {
         }
 
         const response = await getAmazonOrders(params)
+        if (id !== requestId) return
 
         if (response.data.status === 'success') {
           const data = response.data.data || {}
@@ -530,12 +539,13 @@ export default {
           pagination.total = 0
         }
       } catch (error) {
+        if (id !== requestId) return
         console.error('获取订单列表失败:', error)
         ElMessage.error('获取订单列表失败: ' + (error.response?.data?.message || error.message))
         orders.value = []
         pagination.total = 0
       } finally {
-        loading.value = false
+        if (id === requestId) loading.value = false
       }
     }
 
@@ -736,16 +746,30 @@ export default {
       )
     }
 
-    watchQuery(() => fetchOrders())
-
+    // 外部链接复用已有页签时先清除上次筛选，避免日期、SKU 或店铺遮住目标订单。
+    let ready = false
+    let previousPath
+    function restoreOrders () {
+      if (!ready || route.name !== 'AmazonOrders' || previousPath === route.fullPath) return
+      previousPath = route.fullPath
+      detailDialogVisible.value = false
+      orders.value = []
+      pagination.total = 0
+      selectedShopId.value = defaultShopId()
+      Object.assign(searchForm, { order_status: '', amazon_order_id: '', buyer_name: '', sku: '' })
+      dateRange.value = null
+      pagination.page = 1
+      pagination.page_size = 20
+      initFromQuery()
+      fetchOrders()
+    }
+    onBeforeRouteLeave((to, from) => { previousPath = from.fullPath })
+    onActivated(restoreOrders)
     onMounted(async () => {
       await fetchShopList()
       loadProductOptions()
-      if (shopList.value.length > 0) {
-        selectedShopId.value = defaultShopId()
-      }
-      initFromQuery()
-      fetchOrders()
+      ready = true
+      restoreOrders()
     })
 
     return {
