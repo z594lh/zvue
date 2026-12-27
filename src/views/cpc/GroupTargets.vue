@@ -3,14 +3,14 @@
     <!-- 自动广告：自动投放设置 -->
     <template v-if="isAuto">
       <div class="toolbar">
-        <el-button type="primary" class="btn-create" :disabled="!shopId" @click="openAutoTargetEdit">
+        <el-button type="primary" class="btn-create" :disabled="!canManageCpc || !shopId" @click="openAutoTargetEdit">
           <el-icon><Edit /></el-icon> 调整自动投放
         </el-button>
         <el-input v-model="filter.search" placeholder="查找投放" clearable style="width:220px" @keyup.enter="fetchData">
           <template #prefix><el-icon><Search /></el-icon></template>
         </el-input>
-        <el-dropdown @command="handleBatchCommand" :disabled="!selectedRows.length || batchLoading">
-          <el-button>批量操作 <el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
+        <el-dropdown @command="handleBatchCommand" :disabled="!canManageCpc || !selectedRows.length || batchLoading">
+          <el-button :disabled="!canManageCpc">批量操作 <el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
           <template #dropdown>
             <el-dropdown-menu>
               <el-dropdown-item command="enable">批量启用</el-dropdown-item>
@@ -28,7 +28,7 @@
         <table class="cpc-table">
           <thead>
             <tr>
-              <th width="40"><el-checkbox v-model="selectAll" @change="toggleSelectAll" /></th>
+              <th width="40"><el-checkbox :disabled="!canManageCpc" v-model="selectAll" @change="toggleSelectAll" /></th>
               <th>投放类型</th>
               <th>状态</th>
               <th>竞价</th>
@@ -45,16 +45,17 @@
           </thead>
           <tbody>
             <tr v-for="row in tableData" :key="row.target_id">
-              <td><el-checkbox v-model="row._selected" /></td>
+              <td><el-checkbox :disabled="!canManageCpc" v-model="row._selected" /></td>
               <td>
                 <div>{{ row.resolved_expression_label }}</div>
                 <div v-if="row.serving_status" class="sub-text">{{ row.serving_status }}</div>
               </td>
               <td align="center">
-                <el-switch :model-value="row.state === 'ENABLED'" inline-prompt :disabled="row._loading" :loading="row._loading" @change="(val) => toggleState(row, val)" />
+                <el-switch :model-value="row.state === 'ENABLED'" inline-prompt :disabled="!canManageCpc || row._loading" :loading="row._loading" @change="(val) => toggleState(row, val)" />
               </td>
               <td align="right">
-                <span v-if="!row._editing" class="editable-cell" @click="startEditBid(row)">${{ formatNum(row.bid) }}</span>
+                <span v-if="!canManageCpc">${{ formatNum(row.bid) }}</span>
+                <span v-else-if="!row._editing" class="editable-cell" @click="startEditBid(row)">${{ formatNum(row.bid) }}</span>
                 <el-input-number
                   v-else
                   v-model="row._editBid"
@@ -83,14 +84,14 @@
     <!-- 手动广告：关键词管理 -->
     <template v-else>
       <div class="toolbar">
-        <el-button type="primary" class="btn-create" :disabled="!shopId" @click="openAddKeywordModal">
+        <el-button type="primary" class="btn-create" :disabled="!canManageCpc || !shopId" @click="openAddKeywordModal">
           <el-icon><Plus /></el-icon> 添加关键词
         </el-button>
         <el-input v-model="filter.search" placeholder="找到目标" clearable style="width:220px" @keyup.enter="fetchData">
           <template #prefix><el-icon><Search /></el-icon></template>
         </el-input>
-        <el-dropdown @command="handleBatchCommand" :disabled="!selectedRows.length || batchLoading">
-          <el-button>批量操作 <el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
+        <el-dropdown @command="handleBatchCommand" :disabled="!canManageCpc || !selectedRows.length || batchLoading">
+          <el-button :disabled="!canManageCpc">批量操作 <el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
           <template #dropdown>
             <el-dropdown-menu>
               <el-dropdown-item command="enable">批量启用</el-dropdown-item>
@@ -108,7 +109,7 @@
         <table class="cpc-table">
           <thead>
             <tr>
-              <th width="40"><el-checkbox v-model="selectAll" @change="toggleSelectAll" /></th>
+              <th width="40"><el-checkbox :disabled="!canManageCpc" v-model="selectAll" @change="toggleSelectAll" /></th>
               <th width="70">进行中</th>
               <th>关键词</th>
               <th width="90">投放匹配类型</th>
@@ -123,9 +124,9 @@
           </thead>
           <tbody>
             <tr v-for="row in tableData" :key="row.keyword_id">
-              <td><el-checkbox v-model="row._selected" /></td>
+              <td><el-checkbox :disabled="!canManageCpc" v-model="row._selected" /></td>
               <td align="center">
-                <el-switch :model-value="row.state === 'ENABLED'" inline-prompt :disabled="row._loading" :loading="row._loading" @change="(val) => toggleState(row, val)" />
+                <el-switch :model-value="row.state === 'ENABLED'" inline-prompt :disabled="!canManageCpc || row._loading" :loading="row._loading" @change="(val) => toggleState(row, val)" />
               </td>
               <td>
                 <div class="keyword-cell">
@@ -141,7 +142,8 @@
                 <div v-if="row.suggested_bid_range" class="sub-text">${{ formatNum(row.suggested_bid_range.low) }}-${{ formatNum(row.suggested_bid_range.high) }}</div>
               </td>
               <td align="right">
-                <span v-if="!row._editing" class="editable-cell" @click="startEditBid(row)">${{ formatNum(row.bid) }}</span>
+                <span v-if="!canManageCpc">${{ formatNum(row.bid) }}</span>
+                <span v-else-if="!row._editing" class="editable-cell" @click="startEditBid(row)">${{ formatNum(row.bid) }}</span>
                 <el-input-number
                   v-else
                   v-model="row._editBid"
@@ -307,6 +309,7 @@
 </template>
 
 <script setup>
+import { canManageCpc, useCpcTableAccess, cpcWriteError } from '@/composables/useCpcAccess'
 import { useCpcEntityRefresh } from '@/composables/useCpcEntityRefresh'
 import { dictionaryMap,dictionaryLabel } from '@/utils/businessDictionary'
 /* eslint-disable no-undef */
@@ -342,6 +345,7 @@ const total = ref(0)
 const page = ref(1)
 const pageSize = ref(20)
 const selectAll = ref(false)
+useCpcTableAccess(tableData, selectAll, ['_editing'])
 const batchLoading = ref(false)
 const filter = reactive({ search: '', state: '' })
 
@@ -428,6 +432,7 @@ watch([startDate, endDate], () => {
 })
 
 const toggleState = async (row, val) => {
+  if (!canManageCpc.value) return
   row._loading = true
   try {
     if (isAuto.value) {
@@ -437,8 +442,8 @@ const toggleState = async (row, val) => {
     }
     row.state = val ? 'ENABLED' : 'PAUSED'
     ElMessage.success('更新成功')
-  } catch {
-    ElMessage.error('更新失败')
+  } catch (error) {
+    ElMessage.error(cpcWriteError(error, '更新失败'))
   } finally {
     row._loading = false
   }
@@ -446,6 +451,7 @@ const toggleState = async (row, val) => {
 
 const startEditBid = (row) => { row._editing = true; row._editBid = row.bid }
 const saveBid = async (row) => {
+  if (!canManageCpc.value || !row._editing || row._saving) return
   if (row._editBid === row.bid) {
     row._editing = false
     return
@@ -460,8 +466,8 @@ const saveBid = async (row) => {
     row.bid = row._editBid
     ElMessage.success('出价更新成功')
     row._editing = false
-  } catch {
-    ElMessage.error('出价更新失败')
+  } catch (error) {
+    ElMessage.error(cpcWriteError(error, '出价更新失败'))
     row._editBid = row.bid
   } finally {
     row._saving = false
@@ -469,6 +475,7 @@ const saveBid = async (row) => {
 }
 
 const handleBatchCommand = async (cmd) => {
+  if (!canManageCpc.value || batchLoading.value) return
   const rows = selectedRows.value
   if (!rows.length) return
   batchLoading.value = true
@@ -492,8 +499,9 @@ const handleBatchCommand = async (cmd) => {
     }
     rows.forEach(row => { row.state = cmd === 'enable' ? 'ENABLED' : 'PAUSED' })
     ElMessage.success('批量更新成功')
-  } catch { /* noop */ }
-  finally { batchLoading.value = false }
+  } catch (error) {
+    if (!['cancel', 'close'].includes(error)) ElMessage.error(cpcWriteError(error, '批量操作未全部完成，请刷新核对'))
+  } finally { batchLoading.value = false }
 }
 
 const toggleSelectAll = (val) => { tableData.value.forEach(row => { row._selected = val }) }
@@ -548,6 +556,7 @@ const handleExport = () => {
 
 /* ===== 手动广告：添加关键词 ===== */
 const addKeywordVisible = ref(false)
+watch(canManageCpc, allowed => { if (!allowed) addKeywordVisible.value = false })
 const addActiveTab = ref('input')
 const addForm = reactive({
   bidStrategy: 'custom',
@@ -660,6 +669,7 @@ const fetchBidRecommendations = async () => {
 }
 
 const saveKeywords = async () => {
+  if (!canManageCpc.value) return
   if (!previewList.value.length) return
   savingKeywords.value = true
   try {
@@ -716,6 +726,7 @@ const handleUploadExceed = () => {
 }
 
 const submitUpload = async () => {
+  if (!canManageCpc.value) return
   if (!uploadFileList.value.length || !props.shopId) return
   const file = uploadFileList.value[0].raw
   if (!file) return
@@ -771,7 +782,7 @@ useCpcEntityRefresh(fetchData)
 .group-section { background: #fff; }
 .toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
 .toolbar-right { margin-left: auto; display: flex; gap: 12px; }
-.btn-create { background: #303133; border-color: #303133; }
+.btn-create:not(:disabled) { background: #303133; border-color: #303133; }
 .table-panel { overflow-x: auto; }
 .cpc-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .cpc-table th { background: #f5f7fa; border: 1px solid #ebeef5; padding: 10px 8px; text-align: left; font-weight: 600; color: #606266; }

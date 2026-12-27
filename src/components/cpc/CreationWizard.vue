@@ -1,5 +1,5 @@
 <template>
-  <CpcLayout active-tab="campaigns" :shop-disabled="loading || busy || draftDirty || !!job" :breadcrumbs="breadcrumbs" @shop-change="changeShop">
+  <CpcLayout v-if="canManageCpc" active-tab="campaigns" :shop-disabled="loading || busy || draftDirty || !!job" :breadcrumbs="breadcrumbs" @shop-change="changeShop">
     <div class="creation-wizard">
       <div class="creation-heading"><h2>{{ campaignId ? '新增广告组' : '创建 SP 广告活动' }}</h2><el-button :disabled="busy" @click="clearDraft">清空页面 / 开始新建</el-button></div>
       <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
@@ -109,9 +109,11 @@
       <template #footer><el-button @click="resolveOpen = false">取消</el-button><el-button type="primary" :disabled="!resolveConfirmed || !resolveId" :loading="busy" @click="saveResolve">仅回读核实并关联</el-button></template>
     </el-dialog>
   </CpcLayout>
+  <el-empty v-else description="当前为只读模式，创建广告需要 CPC 广告管理权限" />
 </template>
 
 <script setup>
+import { canManageCpc } from '@/composables/useCpcAccess'
 import { ref, reactive, computed, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { dictionaryLabel } from '@/utils/businessDictionary'
@@ -192,17 +194,17 @@ function buildPayload() {
 }
 function review() { if (!selected.value.length || !form.groupName.trim() || !props.campaignId && !form.campaignName.trim()) return ElMessage.warning('请填写名称并选择商品'); if (targetText.value.trim()) return ElMessage.warning('投放输入区还有未添加内容，请先添加至列表'); if (!payloadTargets().length) return ElMessage.warning('至少配置一条投放'); reviewOpen.value = true }
 async function submit() {
-  if (busy.value) return
+  if (!canManageCpc.value || busy.value) return
   busy.value = true; error.value = ''
   let id = sessionStorage.getItem(storageKey()); if (!id) { id = uuid(); sessionStorage.setItem(storageKey(), id) }
   try { job.value = data(await startCpcCreation({ ...buildPayload(), submission_id: id })); sessionStorage.setItem(storageKey(), job.value.id); reviewOpen.value = false } catch (exc) { error.value = message(exc); ElMessage.error(error.value) } finally { busy.value = false }
   if (job.value) await advance(false)
 }
 async function advance(retry) {
-  if (busy.value || !job.value) return
+  if (!canManageCpc.value || busy.value || !job.value) return
   busy.value = true; error.value = ''
   try {
-    for (let count = 0; count < 30 && !disposed; count++) {
+    for (let count = 0; count < 30 && !disposed && canManageCpc.value; count++) {
       job.value = data(await runCpcCreation(job.value.id, { shop_id: shopId.value, retry_failed: retry && count === 0 }))
       if (job.value.status !== 'ready') break
     }
@@ -222,9 +224,9 @@ async function clearDraft() {
   if (meta.value) { try { const records = data(await getCpcCreationJobs({ shop_id: shopId.value })); if (version === generation && !disposed) recent.value = records } catch (exc) { ElMessage.warning(message(exc)) } }
 }
 function editItem(step, index) { editing.value = { step, index }; editPayload.value = JSON.parse(JSON.stringify(step.items[index].payload)); editOpen.value = true }
-async function saveRepair() { busy.value = true; try { job.value = data(await repairCpcCreation(job.value.id, { shop_id: shopId.value, index: editing.value.index, payload: editPayload.value })); editOpen.value = false } catch (exc) { ElMessage.error(message(exc)) } finally { busy.value = false } }
+async function saveRepair() { if (!canManageCpc.value || busy.value) return; busy.value = true; try { job.value = data(await repairCpcCreation(job.value.id, { shop_id: shopId.value, index: editing.value.index, payload: editPayload.value })); editOpen.value = false } catch (exc) { ElMessage.error(message(exc)) } finally { busy.value = false } }
 function confirmItem(step, index) { editing.value = { step, index }; resolveId.value = step.items[index].id || ''; resolveConfirmed.value = false; resolveOpen.value = true }
-async function saveResolve() { busy.value = true; try { job.value = data(await resolveCpcCreation(job.value.id, { shop_id: shopId.value, index: editing.value.index, entity_id: resolveId.value })); resolveOpen.value = false } catch (exc) { ElMessage.error(message(exc)) } finally { busy.value = false } }
+async function saveResolve() { if (!canManageCpc.value || busy.value) return; busy.value = true; try { job.value = data(await resolveCpcCreation(job.value.id, { shop_id: shopId.value, index: editing.value.index, entity_id: resolveId.value })); resolveOpen.value = false } catch (exc) { ElMessage.error(message(exc)) } finally { busy.value = false } }
 function goDetail() { router.push({ name: 'CpcGroupDetail', params: { id: job.value.campaign_id, adGroupId: job.value.ad_group_id } }) }
 </script>
 

@@ -1,6 +1,6 @@
 <template>
   <div class="campaign-section">
-    <div class="settings-form">
+    <el-form class="settings-form" :disabled="!canManageCpc" @submit.prevent>
       <div class="form-row">
         <label>广告活动名称</label>
         <span class="form-text">{{ form.name }}</span>
@@ -97,11 +97,12 @@
       <div class="form-actions">
         <el-button type="primary" :loading="saving" @click="saveSettings">保存</el-button>
       </div>
-    </div>
+    </el-form>
   </div>
 </template>
 
 <script setup>
+import { canManageCpc, cpcWriteError } from '@/composables/useCpcAccess'
 /* eslint-disable no-undef */
 import { ref, reactive, computed, watch } from 'vue'
 import { ElMessage } from 'element-plus'
@@ -167,7 +168,7 @@ const parsePlacements = (placementBidding = []) => {
   }))
 }
 
-watch(() => props.campaignInfo, (info) => {
+watch([() => props.campaignInfo, canManageCpc], ([info]) => {
   if (info) {
     const bidding = parseBidding(info.bidding)
     form.name = info.name || ''
@@ -184,6 +185,7 @@ watch(() => props.campaignInfo, (info) => {
 }, { immediate: true })
 
 const saveSettings = async () => {
+  if (!canManageCpc.value || saving.value) return
   if (!props.campaignInfo) return
   saving.value = true
   try {
@@ -203,7 +205,7 @@ const saveSettings = async () => {
     await updateCpcCampaign(props.campaignInfo.campaign_id, payload)
     ElMessage.success('保存成功')
     emit('updated')
-  } catch { ElMessage.error('保存失败') }
+  } catch (error) { ElMessage.error(cpcWriteError(error, '保存失败')) }
   finally { saving.value = false }
 }
 

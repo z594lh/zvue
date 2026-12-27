@@ -9,7 +9,7 @@
             <el-switch
               :model-value="campaignInfo?.state === 'ENABLED'"
               inline-prompt
-              :disabled="!shopId || stateLoading"
+              :disabled="!canManageCpc || !shopId || stateLoading"
               :loading="stateLoading"
               @change="toggleCampaignState"
             />
@@ -53,6 +53,7 @@
 </template>
 
 <script setup>
+import { canManageCpc, cpcWriteError } from '@/composables/useCpcAccess'
 /* eslint-disable no-undef */
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -130,14 +131,15 @@ const loadCampaignInfo = async () => {
 }
 
 const toggleCampaignState = async (val) => {
+  if (!canManageCpc.value) return
   if (!campaignInfo.value || stateLoading.value) return
   stateLoading.value = true
   try {
     await updateCpcCampaign(campaignInfo.value.campaign_id, { shop_id: shopId.value, state: val ? 'enabled' : 'paused' })
     await loadCampaignInfo()
     ElMessage.success('更新成功')
-  } catch {
-    ElMessage.error('更新失败')
+  } catch (error) {
+    ElMessage.error(cpcWriteError(error, '更新失败'))
   } finally {
     stateLoading.value = false
   }

@@ -12,7 +12,7 @@
           <span>{{ isMenu ? '菜单名称 / 路径' : '权限名称 / 权限码' }}</span>
           <span>{{ isMenu ? '访问权限' : '说明' }}</span>
           <span>{{ isMenu ? '排序' : '类型' }}</span>
-          <span v-if="isMenu">状态</span><span v-if="!readonly">操作</span>
+          <span v-if="isMenu">状态</span><span v-if="!readonly" class="actions">操作</span>
         </div>
         <section v-for="g in groups" :key="g.id">
           <div class="ac-group">
@@ -77,14 +77,15 @@ const groups = computed(() => {
     .filter(g => g.items.length || (g.parent && match(g.parent)))
 })
 const count = computed(() => groups.value.reduce((n, g) => n + g.items.length + (g.parent ? 1 : 0), 0))
-const columns = computed(() => 'minmax(220px,1fr) 1.6fr 68px' + (isMenu.value ? ' 68px' : '') + (props.readonly ? '' : ' 100px'))
+const columns = computed(() => 'minmax(220px,1fr) 1.6fr 68px' + (isMenu.value ? ' 68px' : '') + (props.readonly ? '' : ' auto'))
 </script>
 <style scoped>
 .directory{min-width:680px}
 .row{display:grid;grid-template-columns:v-bind(columns);align-items:center;padding:0 22px;gap:16px}
 .item{padding-block:12px;border-bottom:1px solid #edf0f6;color:#67748a;overflow-wrap:anywhere;font-size:13px}
 .item:hover{background:#f9fbff}
-.actions,.row.ac-thead>:last-child{text-align:right}
+.actions{display:flex;align-items:center;justify-content:center;flex:none;width:100px;gap:12px;white-space:nowrap}
+.actions .el-button+.el-button{margin-left:0}
 .ac-group .actions{margin-left:auto}
-.parent{font-size:12px;color:#718198}
+.parent{min-width:0;overflow-wrap:anywhere;font-size:12px;color:#718198}
 </style>

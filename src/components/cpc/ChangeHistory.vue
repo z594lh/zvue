@@ -26,7 +26,7 @@
       <el-tooltip content="只读取已保存记录，历史由计划任务同步" placement="top">
         <el-button :icon="Refresh" :loading="loading" :disabled="!shopId" @click="search">重读本地</el-button>
       </el-tooltip>
-      <el-tooltip content="登记本活动/组失败及待核对项，并补查近3天；由计划任务执行，不再次修改广告" placement="top"><el-button :loading="queueing" :disabled="!shopId || loading" @click="queueHistory">加入补采队列</el-button></el-tooltip>
+      <el-tooltip content="登记本活动/组失败及待核对项，并补查近3天；由计划任务执行，不再次修改广告" placement="top"><el-button :loading="queueing" :disabled="!canManageCpc || !shopId || loading" @click="queueHistory">加入补采队列</el-button></el-tooltip>
     </div>
     <div class="history-note">
       {{ scope === 'group' ? '本广告组：组设置、投放方案、否定投放及广告。' : view === 'all' ? '扩展范围：本活动及所有广告组的历史，不等于后台活动历史条数。' : '本活动：活动设置及活动级否定投放，不混入广告组内历史。' }}只读本地，筛选与翻页不会请求Amazon。
@@ -86,6 +86,7 @@
 </template>
 
 <script setup>
+import { canManageCpc } from '@/composables/useCpcAccess'
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { Refresh, QuestionFilled } from '@element-plus/icons-vue'
 import { getCpcChangeHistory,queueCpcChangeHistory } from '@/services/cpc'
@@ -161,6 +162,7 @@ function statusTip(row) {
 }
 /** 用户确认后只登记该活动/组的补查；不把重新排队当成已完成历史匹配。 */
 async function queueHistory(){
+  if (!canManageCpc.value) return
   const context={shop_id:props.shopId,campaign_id:String(props.campaignId),scope:props.scope,...(props.scope==='group'?{ad_group_id:String(props.adGroupId)}:{})}
   try{await ElMessageBox.confirm('仅加入历史补采队列：重查本范围失败/待核对项及近3天。由计划任务只读执行，不会再次修改广告。','加入历史补采',{confirmButtonText:'确认入队',cancelButtonText:'取消'})}catch{return}
   queueing.value=true

@@ -10,26 +10,26 @@
     </div>
     <el-alert v-if="unsupportedTargets" title="Amazon 活动级否定商品仅支持自动投放活动；手动投放请进入广告组设置。" type="info" :closable="false" show-icon />
     <div class="toolbar">
-      <el-button type="primary" :disabled="!ready || busy || unsupportedTargets" @click="openAdd">添加{{ kindLabel }}</el-button>
+      <el-button type="primary" :disabled="!canManageCpc || !ready || busy || unsupportedTargets" @click="openAdd">添加{{ kindLabel }}</el-button>
       <el-input v-model="filter.search" :placeholder="`查找${kindLabel}`" clearable style="width:220px" :disabled="busy" @keyup.enter="search" @clear="search" />
       <el-select v-model="filter.state" style="width:120px" :disabled="busy" @change="search">
         <el-option label="未归档" value="unarchived" /><el-option label="已启用" value="ENABLED" />
         <el-option label="已暂停" value="PAUSED" /><el-option label="已归档" value="ARCHIVED" />
       </el-select>
-      <el-dropdown :disabled="!selectedRows.length || busy" @command="batchUpdate">
-        <el-button :disabled="!selectedRows.length || busy">批量操作 ▾</el-button>
+      <el-dropdown :disabled="!canManageCpc || !selectedRows.length || busy" @command="batchUpdate">
+        <el-button :disabled="!canManageCpc || !selectedRows.length || busy">批量操作 ▾</el-button>
         <template #dropdown><el-dropdown-menu>
           <el-dropdown-item command="ENABLED">批量启用</el-dropdown-item>
           <el-dropdown-item command="PAUSED">批量暂停</el-dropdown-item>
           <el-dropdown-item command="ARCHIVED" divided>批量归档</el-dropdown-item>
         </el-dropdown-menu></template>
       </el-dropdown>
-      <el-button :loading="refreshing" :disabled="!ready || busy" @click="refreshCurrent">同步当前层级</el-button>
+      <el-button :loading="refreshing" :disabled="!canManageCpc || !ready || busy" @click="refreshCurrent">同步当前层级</el-button>
     </div>
     <div class="data-note">以下为已同步记录。同步仅拉取数据，不更改广告；归档会在 Amazon 生效，且不能恢复原规则。</div>
     <el-alert v-if="loadError" :title="loadError" type="error" :closable="false" show-icon />
     <el-table :data="tableData" v-loading="loading" row-key="entity_key" border stripe @selection-change="selectedRows = $event">
-      <el-table-column type="selection" width="40" :selectable="row => row.state !== 'ARCHIVED' && !busy" />
+      <el-table-column v-if="canManageCpc" type="selection" width="40" :selectable="row => row.state !== 'ARCHIVED' && !busy" />
       <el-table-column :label="activeTab === 'keywords' ? '关键词' : 'ASIN / 品牌 ID'" min-width="240" show-overflow-tooltip>
         <template #default="{ row }">{{ row.keyword_text || row.target_value || row.resolved_expression }}</template>
       </el-table-column>
@@ -41,8 +41,8 @@
       </el-table-column>
       <el-table-column label="操作" width="150">
         <template #default="{ row }">
-          <el-button v-if="row.state !== 'ARCHIVED'" link type="primary" :disabled="busy" @click="changeOne(row, row.state === 'ENABLED' ? 'PAUSED' : 'ENABLED')">{{ row.state === 'ENABLED' ? '暂停' : '启用' }}</el-button>
-          <el-button v-if="row.state !== 'ARCHIVED'" link type="danger" :disabled="busy" @click="changeOne(row, 'ARCHIVED')">归档</el-button>
+          <el-button v-if="row.state !== 'ARCHIVED'" link type="primary" :disabled="!canManageCpc || busy" @click="changeOne(row, row.state === 'ENABLED' ? 'PAUSED' : 'ENABLED')">{{ row.state === 'ENABLED' ? '暂停' : '启用' }}</el-button>
+          <el-button v-if="row.state !== 'ARCHIVED'" link type="danger" :disabled="!canManageCpc || busy" @click="changeOne(row, 'ARCHIVED')">归档</el-button>
           <span v-else class="data-note">不可恢复</span>
         </template>
       </el-table-column>
@@ -69,13 +69,14 @@
       <div v-for="(item, index) in itemErrors" :key="index" class="item-error">{{ item }}</div>
       <template #footer>
         <el-button :disabled="saving" @click="addVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="save">确认添加</el-button>
+        <el-button type="primary" :disabled="!canManageCpc" :loading="saving" @click="save">确认添加</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
+import { canManageCpc } from '@/composables/useCpcAccess'
 import { ref, reactive, computed, watch, onBeforeUnmount } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getCpcNegativeKeywords, createCpcNegativeKeyword, updateCpcNegativeKeyword, getCpcNegativeTargets, createCpcNegativeTarget, updateCpcNegativeTarget, refreshCpcNegatives } from '@/services/cpc'
@@ -135,6 +136,7 @@ function openAdd() {
   matchType.value = 'NEGATIVE_EXACT'; targetType.value = 'ASIN_SAME_AS'; addVisible.value = true
 }
 async function refreshCurrent() {
+  if (!canManageCpc.value) return
   if (busy.value || !ready.value) return
   const current = identity.value
   refreshing.value = true
@@ -147,6 +149,7 @@ async function refreshCurrent() {
   finally { refreshing.value = false }
 }
 async function save() {
+  if (!canManageCpc.value) return
   if (busy.value || !ready.value || unsupportedTargets.value) return
   const current = identity.value, ctx = negativeContext(props), kind = activeTab.value
   let lines = inputText.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean)
@@ -180,6 +183,7 @@ async function save() {
   } finally { saving.value = false }
 }
 async function performUpdate(rows, state) {
+  if (!canManageCpc.value) return
   if (busy.value || !ready.value) return
   const current = identity.value, ctx = negativeContext(props), kind = activeTab.value
   const label = { ENABLED: '启用', PAUSED: '暂停', ARCHIVED: '归档' }[state]
@@ -193,6 +197,10 @@ async function performUpdate(rows, state) {
     // 单项确认结果，不在失败后显示“全部成功”；不自动重试写请求。
     for (const row of rows) {
       if (current !== identity.value || disposed) break
+      if (!canManageCpc.value) {
+        errors.push('管理权限已变更，已停止后续操作')
+        break
+      }
       try {
         const data = negativeResponse(await api(row.entity_key, { ...ctx, state }))
         ok++
@@ -212,6 +220,11 @@ async function performUpdate(rows, state) {
 const changeOne = (row, state) => performUpdate([row], state)
 const batchUpdate = state => performUpdate([...selectedRows.value], state)
 
+watch(canManageCpc, allowed => {
+  if (allowed) return
+  selectedRows.value = []
+  addVisible.value = false
+})
 watch(identity, () => {
   ++generation; page.value = 1; tableData.value = []; total.value = 0; selectedRows.value = []
   addVisible.value = false; inputText.value = ''; loadError.value = ''; submitError.value = ''; itemErrors.value = []

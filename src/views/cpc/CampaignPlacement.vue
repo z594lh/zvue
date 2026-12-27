@@ -33,7 +33,8 @@
             <td>{{ placementLabel(row.placement) }}</td>
             <td>{{ campaignBiddingLabel }}</td>
             <td align="right">
-              <span class="editable-cell" @click="editPlacement(row)">{{ row.percentage != null ? row.percentage + '%' : '--' }}</span>
+              <span v-if="!canManageCpc">{{ row.percentage != null ? row.percentage + '%' : '--' }}</span>
+              <span v-else class="editable-cell" @click="editPlacement(row)">{{ row.percentage != null ? row.percentage + '%' : '--' }}</span>
             </td>
             <td align="right">{{ fmtInt(row.impressions) }}</td>
             <td align="right">{{ fmtInt(row.clicks) }}</td>
@@ -59,13 +60,14 @@
       </el-form>
       <template #footer>
         <el-button @click="bidVisible=false">取消</el-button>
-        <el-button type="primary" :loading="bidSaving" @click="saveBid">保存</el-button>
+        <el-button type="primary" :disabled="!canManageCpc" :loading="bidSaving" @click="saveBid">保存</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
+import { canManageCpc, cpcWriteError } from '@/composables/useCpcAccess'
 import { useCpcEntityRefresh } from '@/composables/useCpcEntityRefresh'
 /* eslint-disable no-undef */
 import { ref, watch } from 'vue'
@@ -85,6 +87,7 @@ const loading = ref(false)
 const tableData = ref([])
 const campaignBiddingLabel = ref('--')
 const bidVisible = ref(false)
+watch(canManageCpc, allowed => { if (!allowed) bidVisible.value = false })
 const bidSaving = ref(false)
 const bidForm = ref({ placement: '', percentage: 0 })
 
@@ -149,6 +152,7 @@ const editPlacement = (row) => {
 }
 
 const saveBid = async () => {
+  if (!canManageCpc.value || bidSaving.value) return
   const code = placementCodeMap[bidForm.value.placement]
   if (!code) { ElMessage.error('未知广告位类型'); return }
   bidSaving.value = true
@@ -161,7 +165,7 @@ const saveBid = async () => {
     ElMessage.success('更新成功')
     bidVisible.value = false
     fetchData()
-  } catch { ElMessage.error('更新失败') }
+  } catch (error) { ElMessage.error(cpcWriteError(error, '更新失败')) }
   finally { bidSaving.value = false }
 }
 

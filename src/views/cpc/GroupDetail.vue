@@ -9,7 +9,7 @@
             <el-switch
               :model-value="groupInfo?.state === 'ENABLED'"
               inline-prompt
-              :disabled="!shopId || stateLoading"
+              :disabled="!canManageCpc || !shopId || stateLoading"
               :loading="stateLoading"
               @change="toggleGroupState"
             />
@@ -51,6 +51,7 @@
 </template>
 
 <script setup>
+import { canManageCpc, cpcWriteError } from '@/composables/useCpcAccess'
 /* eslint-disable no-undef */
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -148,14 +149,15 @@ const loadCampaignInfo = async () => {
 }
 
 const toggleGroupState = async (val) => {
+  if (!canManageCpc.value) return
   if (!groupInfo.value || stateLoading.value) return
   stateLoading.value = true
   try {
     await updateCpcGroup(groupInfo.value.ad_group_id, { shop_id: shopId.value, state: val ? 'enabled' : 'paused' })
     groupInfo.value.state = val ? 'ENABLED' : 'PAUSED'
     ElMessage.success('更新成功')
-  } catch {
-    ElMessage.error('更新失败')
+  } catch (error) {
+    ElMessage.error(cpcWriteError(error, '更新失败'))
   } finally {
     stateLoading.value = false
   }

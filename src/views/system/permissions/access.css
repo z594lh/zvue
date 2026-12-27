@@ -12,13 +12,13 @@
 .access-page button:not(.el-button):not(.el-switch__core):not([class^=btn-]) {
   font-family:inherit
 }
-:where(.access-page) :where(.ac-nav,.ac-roles,.ac-group,.ac-tabs,.segment) button,.access-page .ac-person{
+:where(.access-page) :where(.ac-nav,.ac-roles,.ac-tabs,.segment) button,:where(.access-page .ac-group) > button,.access-page .ac-person{
   appearance:none;color:inherit;cursor:pointer;border:0;background:none;line-height:1.4
 }
 .access-page button:disabled {cursor:not-allowed!important}
 .access-page button:focus-visible{outline:2px solid #718ff5;outline-offset:-2px}
 .ac-header,.ac-title,.ac-nav,.ac-nav button,.ac-profile,.ac-identity,.ac-name,.ac-sub,.ac-roles,.ac-roles button,
-.ac-side-title,.ac-person,.ac-save,.ac-filter,.ac-tabs,.ac-group,.ac-group button,.ac-readonly,.ac-tools {
+.ac-side-title,.ac-person,.ac-save,.ac-filter,.ac-tabs,.ac-group,.ac-group > button,.ac-readonly,.ac-tools {
   display:flex;align-items:center;gap:10px
 }
 .ac-header,.ac-profile,.ac-save{justify-content:space-between}
@@ -79,7 +79,7 @@
 .ac-tabs button[aria-pressed=true],.ac-tabs button:hover{color:var(--ac-blue);background:#ecf2ff;font-weight:600}
 .ac-thead{height:40px;font-size:13px;background:#f5f7fb;color:#627089;font-weight:600;position:sticky;top:0;z-index:2;border-block:1px solid var(--ac-line)}
 .ac-group{min-height:40px;padding:0 22px;background:#fafbfd;border-bottom:1px solid #edf1f6}
-.ac-group button{padding:8px 0;font-size:13px;font-weight:600;gap:8px}
+.ac-group > button{padding:8px 0;font-size:13px;font-weight:600;gap:8px}
 .ac-group small{color:var(--ac-muted);font-size:12px;font-weight:400}
 .ac-item{color:#21344e;font-weight:500;font-size:14px;overflow-wrap:anywhere}
 .ac-item small,.ac-diffs small{display:block;color:#8290a5;font:12px/1.3 Consolas,monospace;margin-top:4px}

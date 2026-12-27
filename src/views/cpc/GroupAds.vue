@@ -14,8 +14,8 @@
       </el-button>
       <el-button @click="resetFilter">重置</el-button>
       <el-button @click="handleExport">导出</el-button>
-      <el-dropdown @command="handleBatchCommand" :disabled="!selectedRows.length || batchLoading">
-        <el-button>批量操作 <el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
+      <el-dropdown @command="handleBatchCommand" :disabled="!canManageCpc || !selectedRows.length || batchLoading">
+        <el-button :disabled="!canManageCpc">批量操作 <el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
         <template #dropdown>
           <el-dropdown-menu>
             <el-dropdown-item command="enable">批量启用</el-dropdown-item>
@@ -57,7 +57,7 @@
       <table class="cpc-table">
         <thead>
           <tr>
-            <th width="36"><el-checkbox v-model="selectAll" @change="toggleSelectAll" /></th>
+            <th width="36"><el-checkbox :disabled="!canManageCpc" v-model="selectAll" @change="toggleSelectAll" /></th>
             <th width="240">商品</th>
             <th width="60">状态</th>
             <th width="70">曝光量</th>
@@ -75,7 +75,7 @@
         </thead>
         <tbody>
           <tr v-for="row in tableData" :key="row.ad_id">
-            <td><el-checkbox v-model="row._selected" /></td>
+            <td><el-checkbox :disabled="!canManageCpc" v-model="row._selected" /></td>
             <td>
               <div class="product-cell">
                 <el-image
@@ -96,7 +96,7 @@
               </div>
             </td>
             <td align="center">
-              <el-switch :model-value="row.state === 'ENABLED'" inline-prompt :disabled="row._loading" :loading="row._loading" @change="(val) => toggleState(row, val)" />
+              <el-switch :model-value="row.state === 'ENABLED'" inline-prompt :disabled="!canManageCpc || row._loading" :loading="row._loading" @change="(val) => toggleState(row, val)" />
             </td>
             <td align="right">{{ fmtInt(row.impressions) }}</td>
             <td align="right">{{ fmtInt(row.clicks) }}</td>
@@ -121,6 +121,7 @@
 </template>
 
 <script setup>
+import { canManageCpc, useCpcTableAccess, cpcWriteError } from '@/composables/useCpcAccess'
 import { useCpcEntityRefresh } from '@/composables/useCpcEntityRefresh'
 /* eslint-disable no-undef */
 import { ref, reactive, computed, watch } from 'vue'
@@ -141,6 +142,7 @@ const total = ref(0)
 const page = ref(1)
 const pageSize = ref(20)
 const selectAll = ref(false)
+useCpcTableAccess(tableData, selectAll)
 const batchLoading = ref(false)
 const { startDate, endDate } = useCpcDateRange()
 
@@ -219,19 +221,21 @@ const fetchData = async () => {
 }
 
 const toggleState = async (row, val) => {
+  if (!canManageCpc.value) return
   row._loading = true
   try {
     await updateCpcProductAd(row.ad_id, { shop_id: props.shopId, state: val ? 'enabled' : 'paused' })
     row.state = val ? 'ENABLED' : 'PAUSED'
     ElMessage.success('更新成功')
-  } catch {
-    ElMessage.error('更新失败')
+  } catch (error) {
+    ElMessage.error(cpcWriteError(error, '更新失败'))
   } finally {
     row._loading = false
   }
 }
 
 const handleBatchCommand = async (cmd) => {
+  if (!canManageCpc.value || batchLoading.value) return
   const rows = selectedRows.value
   if (!rows.length) return
   batchLoading.value = true
@@ -247,8 +251,9 @@ const handleBatchCommand = async (cmd) => {
     await Promise.all(rows.map(row => updateCpcProductAd(row.ad_id, { shop_id: props.shopId, state })))
     rows.forEach(row => { row.state = cmd === 'enable' ? 'ENABLED' : 'PAUSED' })
     ElMessage.success('批量更新成功')
-  } catch { /* noop */ }
-  finally { batchLoading.value = false }
+  } catch (error) {
+    if (!['cancel', 'close'].includes(error)) ElMessage.error(cpcWriteError(error, '批量操作未全部完成，请刷新核对'))
+  } finally { batchLoading.value = false }
 }
 
 const toggleSelectAll = (val) => { tableData.value.forEach(row => { row._selected = val }) }

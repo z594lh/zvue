@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { canManageCpc, handleCpcDenial } from '@/composables/useCpcAccess'
 import { hasPermission } from '@/composables/usePermission'
 import { ElMessage } from 'element-plus'
 
@@ -12,10 +13,9 @@ const api = axios.create({
 api.interceptors.request.use(config => {
   const reading = config.method === 'get' || (config.method === 'post' &&
     ['/keywords/bid-recommendations', '/targets/bid-recommendations'].includes(config.url))
-  if (!hasPermission('amazon_listings:page') || (!reading && !hasPermission('cpc:manage'))) {
-    const message = '当前账号没有此广告操作权限'
-    ElMessage.warning(message)
-    throw new Error(message)
+  if (!hasPermission('amazon_listings:page') || (!reading && (!canManageCpc.value || !hasPermission('cpc:manage')))) {
+    // 由调用页面统一提示，批量操作也只提示一次。
+    throw Object.assign(new Error('当前账号没有此广告操作权限'), { code: 'CPC_READ_ONLY' })
   }
   const token = localStorage.getItem('auth_token')
   if (token) config.headers.Authorization = `Bearer ${token}`
@@ -31,6 +31,9 @@ api.interceptors.request.use(config => {
 api.interceptors.response.use(response => {
   if (response.data?.history_warning) ElMessage.warning(response.data.history_warning)
   return response
+}, error => {
+  handleCpcDenial(error)
+  return Promise.reject(error)
 })
 
 // ==================== 账号列表 ====================

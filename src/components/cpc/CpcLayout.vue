@@ -9,7 +9,9 @@
             {{ item.label }}
           </RouterLink>
         </template>
-        <el-tag v-if="!hasPermission('cpc:manage')" size="small" type="info">只读</el-tag>
+        <el-tooltip v-if="!canManageCpc" content="可查询和导出广告数据。修改与同步需要 CPC 广告管理权限。" placement="bottom">
+          <el-tag size="small" type="info">只读</el-tag>
+        </el-tooltip>
         <el-tooltip v-else content="刷新当前位置数据" placement="bottom" :show-after="250">
           <span class="sync-control">
             <el-button class="sync-button" plain circle type="primary" :icon="Refresh" :loading="syncing" :loading-icon="Refresh" :disabled="!selectedShopId || syncing" :aria-busy="syncing" aria-label="刷新当前位置数据" @click="handleSync" />
@@ -58,8 +60,8 @@
 </template>
 
 <script setup>
+import { canManageCpc } from '@/composables/useCpcAccess'
 /* eslint-disable no-undef */
-import { hasPermission } from '@/composables/usePermission'
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -102,7 +104,7 @@ const syncContext = computed(() => {
 const syncScopeLabel = computed(() => ({ shop: '当前店铺', campaign: '当前活动', group: '当前广告组' }[syncContext.value.scope]))
 
 async function handleSync() {
-  if (syncing.value || !selectedShopId.value) return
+  if (!canManageCpc.value || syncing.value || !selectedShopId.value) return
   const payload = { ...syncContext.value }, currentPath = route.path
   const scopeName = syncScopeLabel.value
   const shopName = shopList.value.find(shop => shop.id === payload.shop_id)?.shop_name || String(payload.shop_id)

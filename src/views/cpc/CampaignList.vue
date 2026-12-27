@@ -51,7 +51,7 @@
 
       <!-- 操作按钮 -->
       <div class="action-panel">
-        <el-button type="primary" class="btn-create" @click="goCreate">
+        <el-button type="primary" class="btn-create" :disabled="!canManageCpc" @click="goCreate">
           <el-icon><Plus /></el-icon> 广告创建
         </el-button>
         <el-button type="success" class="btn-daily" @click="goToDailySummary">
@@ -64,7 +64,7 @@
         <table class="cpc-table">
           <thead>
             <tr>
-              <th width="40"><el-checkbox v-model="selectAll" @change="toggleSelectAll" /></th>
+              <th width="40"><el-checkbox :disabled="!canManageCpc" v-model="selectAll" @change="toggleSelectAll" /></th>
               <th width="180">广告活动</th>
               <th width="60">有效</th>
               <th width="60">类型</th>
@@ -87,7 +87,7 @@
           </thead>
           <tbody>
             <tr v-for="row in tableData" :key="row.campaign_id" :class="{ archived: row.state === 'ARCHIVED' }">
-              <td><el-checkbox v-model="row._selected" /></td>
+              <td><el-checkbox :disabled="!canManageCpc" v-model="row._selected" /></td>
               <td>
                 <div class="cell-campaign">
                   <a class="link-campaign" @click="goToCampaignDetail(row)">{{ row.name }}</a>
@@ -100,7 +100,7 @@
                 <el-switch
                   :model-value="row.state === 'ENABLED'"
                   inline-prompt
-                  :disabled="!shopId || row._loading"
+                  :disabled="!canManageCpc || !shopId || row._loading"
                   :loading="row._loading"
                   @change="(val) => toggleState(row, val)"
                 />
@@ -109,7 +109,8 @@
               <td align="center">{{ row.bidding_strategy_label || row.bidding_strategy || '--' }}</td>
               <td align="center">{{ row.start_date || '-' }}</td>
               <td align="center">
-                <span v-if="!row._editingEndDate" class="editable-cell" @click="startEditEndDate(row)">{{ row.end_date || '-' }}</span>
+                <span v-if="!canManageCpc">{{ row.end_date || '-' }}</span>
+                <span v-else-if="!row._editingEndDate" class="editable-cell" @click="startEditEndDate(row)">{{ row.end_date || '-' }}</span>
                 <el-date-picker
                   v-else
                   v-model="row._editEndDate"
@@ -125,7 +126,8 @@
                 />
               </td>
               <td align="right">
-                <span v-if="!row._editingBudget" class="editable-cell" @click="startEditBudget(row)">{{ formatNum(row.daily_budget) }}</span>
+                <span v-if="!canManageCpc">{{ formatNum(row.daily_budget) }}</span>
+                <span v-else-if="!row._editingBudget" class="editable-cell" @click="startEditBudget(row)">{{ formatNum(row.daily_budget) }}</span>
                 <el-input-number
                   v-else
                   v-model="row._editBudget"
@@ -182,6 +184,7 @@
 </template>
 
 <script setup>
+import { canManageCpc, useCpcTableAccess, cpcWriteError } from '@/composables/useCpcAccess'
 /* eslint-disable no-undef */
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -202,6 +205,7 @@ const total = ref(0)
 const page = ref(1)
 const pageSize = ref(10)
 const selectAll = ref(false)
+useCpcTableAccess(tableData, selectAll, ['_editingBudget', '_editingEndDate'])
 const analysisVisible = ref(false)
 const analysisTitle = ref('')
 const analysisCampaignId = ref(null)
@@ -371,13 +375,14 @@ const sortBy = (field) => {
 }
 
 const toggleState = async (row, val) => {
+  if (!canManageCpc.value) return
   row._loading = true
   try {
     await updateCpcCampaign(row.campaign_id, { shop_id: shopId.value, state: val ? 'enabled' : 'paused' })
     row.state = val ? 'ENABLED' : 'PAUSED'
     ElMessage.success('更新成功')
-  } catch {
-    ElMessage.error('更新失败')
+  } catch (error) {
+    ElMessage.error(cpcWriteError(error, '更新失败'))
   } finally {
     row._loading = false
   }
@@ -403,6 +408,7 @@ const startEditBudget = (row) => {
 }
 
 const saveBudget = async (row) => {
+  if (!canManageCpc.value || !row._editingBudget || row._budgetSaving) return
   const newBudget = Number(row._editBudget)
   if (newBudget === Number(row.daily_budget)) {
     row._editingBudget = false
@@ -417,8 +423,8 @@ const saveBudget = async (row) => {
     row.daily_budget = newBudget
     ElMessage.success('预算更新成功')
     row._editingBudget = false
-  } catch {
-    ElMessage.error('预算更新失败')
+  } catch (error) {
+    ElMessage.error(cpcWriteError(error, '预算更新失败'))
     row._editBudget = Number(row.daily_budget) || 0
   } finally {
     row._budgetSaving = false
@@ -431,6 +437,7 @@ const startEditEndDate = (row) => {
 }
 
 const saveEndDate = async (row) => {
+  if (!canManageCpc.value || !row._editingEndDate || row._endDateSaving) return
   const newEndDate = row._editEndDate || ''
   if (newEndDate === (row.end_date || '')) {
     row._editingEndDate = false
@@ -445,8 +452,8 @@ const saveEndDate = async (row) => {
     row.end_date = newEndDate || null
     ElMessage.success('结束日期更新成功')
     row._editingEndDate = false
-  } catch {
-    ElMessage.error('结束日期更新失败')
+  } catch (error) {
+    ElMessage.error(cpcWriteError(error, '结束日期更新失败'))
     row._editEndDate = row.end_date || ''
   } finally {
     row._endDateSaving = false
@@ -554,7 +561,7 @@ onMounted(() => {
   border-color: #ff9800;
   color: #fff;
 }
-.btn-create {
+.btn-create:not(:disabled) {
   background: #009688;
   border-color: #009688;
 }

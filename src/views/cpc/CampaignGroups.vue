@@ -1,14 +1,14 @@
 <template>
   <div class="campaign-section">
     <div class="toolbar">
-      <el-button type="primary" class="btn-create" :disabled="!shopId" @click="goCreateGroup">
+      <el-button type="primary" class="btn-create" :disabled="!canManageCpc || !shopId" @click="goCreateGroup">
         <el-icon><Plus /></el-icon> 创建广告组
       </el-button>
       <el-input v-model="filter.search" placeholder="查找广告组" clearable style="width:220px" @keyup.enter="fetchData">
         <template #prefix><el-icon><Search /></el-icon></template>
       </el-input>
-      <el-dropdown @command="handleBatchCommand" :disabled="!selectedRows.length || batchLoading">
-        <el-button>批量操作 <el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
+      <el-dropdown @command="handleBatchCommand" :disabled="!canManageCpc || !selectedRows.length || batchLoading">
+        <el-button :disabled="!canManageCpc">批量操作 <el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
         <template #dropdown>
           <el-dropdown-menu>
             <el-dropdown-item command="enable">批量启用</el-dropdown-item>
@@ -26,7 +26,7 @@
       <table class="cpc-table">
         <thead>
           <tr>
-            <th width="40"><el-checkbox v-model="selectAll" @change="toggleSelectAll" /></th>
+            <th width="40"><el-checkbox :disabled="!canManageCpc" v-model="selectAll" @change="toggleSelectAll" /></th>
             <th>广告组名称</th>
             <th>状态</th>
             <th>默认出价</th>
@@ -43,16 +43,17 @@
         </thead>
         <tbody>
           <tr v-for="row in tableData" :key="row.ad_group_id">
-            <td><el-checkbox v-model="row._selected" /></td>
+            <td><el-checkbox :disabled="!canManageCpc" v-model="row._selected" /></td>
             <td>
               <div class="group-name" @click="goToDetail(row)">{{ row.name }}</div>
               <div class="group-id">ID: {{ row.ad_group_id }}</div>
             </td>
             <td align="center">
-              <el-switch :model-value="row.state === 'ENABLED'" inline-prompt :disabled="row._loading" :loading="row._loading" @change="(val) => toggleState(row, val)" />
+              <el-switch :model-value="row.state === 'ENABLED'" inline-prompt :disabled="!canManageCpc || row._loading" :loading="row._loading" @change="(val) => toggleState(row, val)" />
             </td>
             <td align="right">
-              <span v-if="!row._editing" class="editable-cell" @click="startEditBid(row)">${{ formatNum(row.default_bid) }}</span>
+              <span v-if="!canManageCpc">${{ formatNum(row.default_bid) }}</span>
+              <span v-else-if="!row._editing" class="editable-cell" @click="startEditBid(row)">${{ formatNum(row.default_bid) }}</span>
               <el-input-number
                 v-else
                 v-model="row._editBid"
@@ -83,6 +84,7 @@
 </template>
 
 <script setup>
+import { canManageCpc, useCpcTableAccess, cpcWriteError } from '@/composables/useCpcAccess'
 import { useCpcEntityRefresh } from '@/composables/useCpcEntityRefresh'
 /* eslint-disable no-undef */
 import { ref, reactive, computed, watch } from 'vue'
@@ -105,6 +107,7 @@ const total = ref(0)
 const page = ref(1)
 const pageSize = ref(20)
 const selectAll = ref(false)
+useCpcTableAccess(tableData, selectAll, ['_editing'])
 const batchLoading = ref(false)
 const filter = reactive({ search: '', state: '' })
 
@@ -153,13 +156,14 @@ const goCreateGroup = () => {
 }
 
 const toggleState = async (row, val) => {
+  if (!canManageCpc.value) return
   row._loading = true
   try {
     await updateCpcGroup(row.ad_group_id, { shop_id: props.shopId, state: val ? 'enabled' : 'paused' })
     row.state = val ? 'ENABLED' : 'PAUSED'
     ElMessage.success('更新成功')
-  } catch {
-    ElMessage.error('更新失败')
+  } catch (error) {
+    ElMessage.error(cpcWriteError(error, '更新失败'))
   } finally {
     row._loading = false
   }
@@ -171,6 +175,7 @@ const startEditBid = (row) => {
 }
 
 const saveBid = async (row) => {
+  if (!canManageCpc.value || !row._editing || row._saving) return
   const newBid = Number(row._editBid)
   if (newBid === Number(row.default_bid)) {
     row._editing = false
@@ -182,8 +187,8 @@ const saveBid = async (row) => {
     row.default_bid = newBid
     ElMessage.success('出价更新成功')
     row._editing = false
-  } catch {
-    ElMessage.error('出价更新失败')
+  } catch (error) {
+    ElMessage.error(cpcWriteError(error, '出价更新失败'))
     row._editBid = Number(row.default_bid) || 0
   } finally {
     row._saving = false
@@ -191,6 +196,7 @@ const saveBid = async (row) => {
 }
 
 const handleBatchCommand = async (cmd) => {
+  if (!canManageCpc.value || batchLoading.value) return
   const rows = selectedRows.value
   if (!rows.length) return
   batchLoading.value = true
@@ -206,8 +212,9 @@ const handleBatchCommand = async (cmd) => {
     await Promise.all(rows.map(row => updateCpcGroup(row.ad_group_id, { shop_id: props.shopId, state })))
     rows.forEach(row => { row.state = cmd === 'enable' ? 'ENABLED' : 'PAUSED' })
     ElMessage.success('批量更新成功')
-  } catch { /* noop */ }
-  finally { batchLoading.value = false }
+  } catch (error) {
+    if (!['cancel', 'close'].includes(error)) ElMessage.error(cpcWriteError(error, '批量操作未全部完成，请刷新核对'))
+  } finally { batchLoading.value = false }
 }
 
 const toggleSelectAll = (val) => { tableData.value.forEach(row => { row._selected = val }) }
@@ -251,7 +258,7 @@ useCpcEntityRefresh(fetchData)
 .campaign-section { background: #fff; }
 .toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
 .toolbar-right { margin-left: auto; display: flex; gap: 12px; }
-.btn-create { background: #303133; border-color: #303133; }
+.btn-create:not(:disabled) { background: #303133; border-color: #303133; }
 .table-panel { overflow-x: auto; }
 .cpc-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .cpc-table th { background: #f5f7fa; border: 1px solid #ebeef5; padding: 10px 8px; text-align: left; font-weight: 600; color: #606266; }
