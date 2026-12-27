@@ -20,7 +20,7 @@
           class="nav-link"
           :class="{ active: route.path === group.children[0].path }"
         >
-          {{ group.label }}
+          {{ group.label }}<b v-if="approvalCount && hasApproval(group)" class="approval-count">{{ approvalCount }}</b>
         </router-link>
 
         <!-- 多个子项：下拉菜单 -->
@@ -31,7 +31,7 @@
           @mouseenter="openGroup = group.label"
           @mouseleave="openGroup = null"
         >
-          <span class="nav-label">{{ group.label }}</span>
+          <span class="nav-label">{{ group.label }}<b v-if="approvalCount && hasApproval(group)" class="approval-count">{{ approvalCount }}</b></span>
 
           <div v-show="openGroup === group.label" class="sub-menu">
             <div class="sub-menu-inner">
@@ -42,7 +42,7 @@
                 class="sub-link"
                 @click="openGroup = null"
               >
-                {{ item.label }}
+                {{ item.label }}<b v-if="approvalCount && item.path==='/ai/approvals'" class="approval-count">{{ approvalCount }}</b>
               </router-link>
             </div>
           </div>
@@ -64,13 +64,13 @@
           style="padding: 14px 8px; font-size: 15px; color: #333; font-weight: 500;"
           @click="closeMobileMenu"
         >
-          {{ group.label }}
+          {{ group.label }}<b v-if="approvalCount && hasApproval(group)" class="approval-count">{{ approvalCount }}</b>
         </router-link>
 
         <!-- 多个子项可展开 -->
         <div v-else class="mobile-menu-item">
           <div class="mobile-menu-header" @click="openGroup = openGroup === group.label ? null : group.label">
-            <span>{{ group.label }}</span>
+            <span>{{ group.label }}<b v-if="approvalCount && hasApproval(group)" class="approval-count">{{ approvalCount }}</b></span>
             <span class="mobile-menu-arrow" :class="{ open: openGroup === group.label }">▼</span>
           </div>
           <div v-show="openGroup === group.label" class="mobile-sub-menu">
@@ -81,7 +81,7 @@
               class="mobile-sub-link"
               @click="closeMobileMenu"
             >
-              {{ item.label }}
+              {{ item.label }}<b v-if="approvalCount && item.path==='/ai/approvals'" class="approval-count">{{ approvalCount }}</b>
             </router-link>
           </div>
         </div>
@@ -122,6 +122,7 @@
 <script>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
+import { useApprovalCount } from '@/services/ai/approvals'
 import { uiConfig } from '@/services/uiConfig.js'
 import { isAuthenticated, getUserProfile, getMenus, logout, setAuthToken, setUserPermissions, clearUserPermissions, setUserMenus, clearUserMenus } from '@/services/api.js'
 
@@ -191,6 +192,7 @@ export default {
 
     // 只展示接口配置；空配置或读取失败都不生成菜单。
     const visibleNavGroups = computed(() => buildMenuTree(dynamicMenus.value))
+    const { count: approvalCount, hasApproval } = useApprovalCount(visibleNavGroups)
 
     const isGroupActive = (group) => {
       return group.children.some((item) => item.path === route.path)
@@ -310,7 +312,7 @@ export default {
 
     return {
       uiConfig,
-      visibleNavGroups,
+      visibleNavGroups, approvalCount, hasApproval,
       menusLoading,
       menusError,
       fetchMenus,
@@ -704,4 +706,5 @@ export default {
     display: block;
   }
 }
+.approval-count{display:inline-block;margin-left:6px;padding:0 5px;min-width:16px;line-height:16px;font-size:10px;font-weight:600;border-radius:12px;text-align:center;color:white;background:#d94b40}
 </style>

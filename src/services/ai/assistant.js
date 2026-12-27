@@ -1,8 +1,9 @@
 import { api } from '@/services/api'
 
-export const getAiPlanConfirmation = (id) => api.get(`/ai-chat/plans/${id}/confirmation`, { timeout: 15000 });
-export const decideAiPlanActions = (id,data) => api.post(`/ai-chat/plans/${id}/confirmation`, data, { timeout: 20000 });
-export const getAiConfirmedExecutions = (id) => api.get(`/ai-chat/plans/${id}/confirmation/executions`, { timeout: 15000 });
+const confirmationPath = (id,daily) => (daily?'/ai/daily-plans/':'/ai-chat/plans/')+id+'/confirmation'
+export const getAiPlanConfirmation = (id,daily) => api.get(confirmationPath(id,daily), { timeout: 15000 });
+export const decideAiPlanActions = (id,data,daily) => api.post(confirmationPath(id,daily), data, { timeout: 20000 });
+export const getAiConfirmedExecutions = (id,daily) => api.get(confirmationPath(id,daily)+'/executions', { timeout: 15000 });
 export async function getAiConversationMessages(id, params) {
   const response=await api.get(`/ai-chat/sessions/${encodeURIComponent(id)}/messages`, {
     params:{...params,compact:1},timeout:20000

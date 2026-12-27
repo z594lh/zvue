@@ -5,6 +5,8 @@
     <template v-if="detail && !detail.legacy">
       <header class="detail-summary"><div><strong>{{ detail.managed.asin }} · {{ detail.run.run_date }}</strong><p>{{ source==='human'?'人工生成方案 · 确认后执行':'每日自动优化执行' }} · 北京时间任务日 · 报告截至 {{ detail.run.report_date }} · 记录 #{{ detail.run.id }}</p></div><el-button :loading="loading" @click="loadDetail">刷新详情</el-button></header>
       <el-alert v-if="detail.run.audit_context" :title="`执行人：${detail.run.audit_context.executor.name}（AI运营） · ${detail.run.trigger_source==='scheduled'?'授权启用人':'人工发起人'}：${detail.run.audit_context.initiated_by.name}`" type="info" :closable="false" style="margin-bottom:16px" />
+      <AiActionConfirmation v-if="source==='daily' && detail.plan?.result?.actions?.some(a=>a.approval==='confirm')"
+        :key="detail.plan.id" daily current enabled :task="{plan_id:detail.plan.id,result:{plan:detail.plan.result}}" @updated="loadDetail();emit('reviewed')"/>
       <el-alert v-if="detail.plan?.status!=='ready'" :title="detail.run.message" type="warning" :closable="false" />
       <el-alert v-if="detail.plan?.usage?.memory?.limited"
         :title="`本次使用有限的会话记忆，有 ${detail.plan.usage.memory.omitted_turns} 组未压缩问答未纳入分析${detail.plan.usage.memory.summary_omitted ? '，上次摘要也超出预算' : ''}。`"
@@ -31,6 +33,7 @@
 <script setup>
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { getAiOptimizationDetail } from '@/services/api.js'
+import AiActionConfirmation from '@/components/AiActionConfirmation.vue'
 import AiOperationChanges from '@/components/AiOperationChanges.vue'
 import AiOperationFacts from '@/components/AiOperationFacts.vue'
 import AiOperationExecutions from '@/components/AiOperationExecutions.vue'
@@ -39,7 +42,7 @@ const opened=ref({})
 const eventNames={model_request:'发给 AI 的请求',model_response:'AI 回复',data_response:'工具返回',execution_feedback:'执行结果',execution_recovery:'执行核对'}
 function toggleEvent(event,id){opened.value[id]=event.target.open}
 const props=defineProps({runId:{type:[String,Number],required:true},source:{type:String,default:'daily'}})
-const emit=defineEmits(['open-chat'])
+const emit=defineEmits(['open-chat','reviewed'])
 const detail=ref(null),loading=ref(false),error=ref(''),tab=ref('changes')
 let revision=0,active=true
 
@@ -55,7 +58,7 @@ async function loadDetail(){
 function selectRecord(){detail.value=null;tab.value='changes';loadDetail()}
 
 /** 把原会话/方案定位交给托管页，详情本身不嵌套另一套聊天。 */
-function openConversation(){emit('open-chat',{managed_id:detail.value.managed.id,conversation_id:detail.value.plan.ai_call.prompt.conversation.id,plan_id:detail.value.plan.id})}
+function openConversation(){emit('open-chat',{asin:detail.value.managed.asin,managed_id:detail.value.managed.id,conversation_id:detail.value.plan.ai_call.prompt.conversation.id,plan_id:detail.value.plan.id})}
 
 /** 组件销毁后丢弃未完成读取，避免嵌套弹框关闭后出现旧数据。 */
 function stop(){active=false;revision++}

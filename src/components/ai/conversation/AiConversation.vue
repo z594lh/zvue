@@ -223,21 +223,29 @@ function newChat(product){
 async function refresh(){
   if(loading.value || sending.value)return
   loading.value=true
+  const requested=panel.requestedSession
   try{
+    if(requested){query.value='';filterAsin.value=''}
     await loadSessions()
     if(!active)return
     if(panel.entry){newChat(panel.entry);panel.entry=null;return}
-    const wanted=session.value?.id || lastId()
+    const wanted=requested || session.value?.id || lastId()
     if(wanted==='' && !session.value){await select(null);return}
     let row=sessions.value.find(r=>r.id===wanted)
     if(!row && wanted && !query.value && !filterAsin.value){
       while(!row && moreSessions.value && active){await loadSessions(true);row=sessions.value.find(r=>r.id===wanted)}
     }
+    if(requested && requested!==panel.requestedSession)return
+    if(requested && !row){error.value='该对话已不可用';return}
     await select(row || session.value || sessions.value.find(r=>r.state==='active') || null)
   }catch(e){error.value=failure(e)}
-  finally{loading.value=false}
+  finally{
+    if(panel.requestedSession===requested)panel.requestedSession=null
+    loading.value=false
+  }
 }
 watch(()=>[panel.serial,loading.value,sending.value],()=>{
+  if(panel.requestedSession && !loading.value && !sending.value && viewerId.value){refresh();return}
   if(panel.entry && !loading.value && !sending.value && viewerId.value){newChat(panel.entry);panel.entry=null}
 })
 watch(()=>panel.visible,open=>{

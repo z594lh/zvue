@@ -326,6 +326,18 @@ const routes = [
     meta: { title: 'AI · 提示词管理', componentName: 'AiPromptManagement', aiPermission:'ai_prompts:manage' }
   },
   {
+    path: '/ai/approvals',
+    name: 'AiApprovalCenter',
+    component: () => import('../views/ai/AiApprovalCenter.vue'),
+    meta: { title: 'AI · 行动审批', componentName: 'AiApprovalCenter', aiPermission: 'ai_approvals:view' }
+  },
+  {
+    path: '/ai/actions',
+    name: 'AiActionManagement',
+    component: () => import('../views/ai/AiActionManagement.vue'),
+    meta: { title: 'AI · 行动管理', componentName: 'AiActionManagement', aiPermission: 'ai_actions:view' }
+  },
+  {
     path: '/ai/platform',
     name:'AiPlatform',
     component:()=>import('../views/ai/AiPlatform.vue'),
