@@ -15,7 +15,7 @@
           <el-option v-for="shop in shopList" :key="shop.id" :label="shop.shop_name" :value="shop.id" />
         </el-select>
         <el-button type="primary" :loading="generating" @click="handleGenerateYesterday">
-          <el-icon><Refresh /></el-icon> 一键生成昨日报表
+          <el-icon><Refresh /></el-icon> 重算最近 10 个完整日
         </el-button>
       </div>
     </div>
@@ -34,13 +34,9 @@
       </div>
     </div>
 
+    <BusinessCutoff v-if="['business','sku-profit'].includes(activeTab)" :shop-id="selectedShop" :revision="revision" />
     <!-- ========== 经营报表 ========== -->
     <div v-show="activeTab === 'business'" class="tab-content">
-      <!-- data_status 提示 -->
-      <div class="status-hint">
-        <el-icon style="color:#909399;margin-right:6px;"><InfoFilled /></el-icon>
-        每行含 data_status 字段: estimated=预估 / partial=部分结算 / settled=已结算
-      </div>
       <!-- 筛选栏 -->
       <div class="filter-bar">
         <el-radio-group v-model="businessFilter.type" @change="handleBusinessTypeChange">
@@ -130,15 +126,14 @@
         <el-table :data="businessList" v-loading="businessLoading" style="width:100%" :header-cell-style="{background:'#f8f9fa',color:'#555',fontWeight:600}">
           <el-table-column label="周期" width="140">
             <template #default="scope">
-              {{ scope.row.report_date || scope.row.report_week || scope.row.report_month || '-' }}
+              {{ scope.row.report_date?.slice(0,10) || scope.row.report_week || scope.row.report_month || '-' }}
             </template>
           </el-table-column>
-          <el-table-column label="数据状态" width="110" align="center">
-            <template #default="scope">
-              <el-tag :type="getDataStatusType(scope.row.data_status)" size="small">
-                {{ getDataStatusLabel(scope.row.data_status) }}
-              </el-tag>
-            </template>
+          <el-table-column v-if="businessFilter.type === 'daily' && !selectedShop" label="店铺" width="112">
+            <template #default="{row}">{{ shopList.find(s=>s.id===row.shop_id)?.shop_name || row.shop_id }}</template>
+          </el-table-column>
+          <el-table-column v-if="businessFilter.type === 'daily'" label="发货费用核对" width="174" align="center">
+            <template #default="{row}"><BusinessCheck :key="row.id" :row="row" /></template>
           </el-table-column>
           <el-table-column prop="total_sales" label="销售额" align="right" width="120">
             <template #default="scope">${{ formatNumber(scope.row.total_sales) }}</template>
@@ -691,7 +686,7 @@ import {
   DataLine, Money, Coin, ShoppingCart, Promotion, RefreshLeft, Ship,
   TrendCharts, PieChart, DataAnalysis, List, Search, Download,
   Refresh, Top, Bottom, Histogram, Box, OfficeBuilding,
-  Wallet, CircleCheck, Warning, Timer, CircleClose, ArrowUp, ArrowDown, InfoFilled
+  Wallet, CircleCheck, Warning, Timer, CircleClose, ArrowUp, ArrowDown
 } from '@element-plus/icons-vue'
 import {
   getShopOptions,
@@ -702,13 +697,17 @@ import {
   generateYesterdayReports, generateInventoryTurnover
 } from '@/services/api.js'
 
+import BusinessCheck from '@/components/reports/BusinessCheck.vue'
+import BusinessCutoff from '@/components/reports/BusinessCutoff.vue'
+
 export default {
   name: 'ReportView',
   components: {
+    BusinessCheck, BusinessCutoff,
     DataLine, Money, Coin, ShoppingCart, Promotion, RefreshLeft, Ship,
     TrendCharts, PieChart, DataAnalysis, List, Search, Download,
     Refresh, Top, Bottom, Histogram, Box, OfficeBuilding,
-    Wallet, CircleCheck, Warning, Timer, CircleClose, ArrowUp, ArrowDown, InfoFilled
+    Wallet, CircleCheck, Warning, Timer, CircleClose, ArrowUp, ArrowDown
   },
   setup() {
     const activeTab = ref('business')
@@ -900,15 +899,7 @@ export default {
       return map[type] || type
     }
 
-    const getDataStatusLabel = (status) => {
-      const map = { estimated: '预估', partial: '部分结算', settled: '已结算' }
-      return map[status] || status
-    }
-
-    const getDataStatusType = (status) => {
-      const map = { estimated: 'warning', partial: 'info', settled: 'success' }
-      return map[status] || 'info'
-    }
+    const revision = ref(0)
 
     // ============= 数据获取 =============
     const fetchShops = async () => {
@@ -1008,6 +999,7 @@ export default {
         const res = await getBusinessReports(params)
         if (res.data.status === 'success') {
           businessList.value = res.data.data.list || []
+          revision.value++
           businessTotal.value = res.data.data.total || 0
         }
       } catch (e) { console.error(e) }
@@ -1207,8 +1199,10 @@ export default {
       try {
         const res = await generateYesterdayReports()
         if (res.data.status === 'success') {
-          ElMessage.success(res.data.message || '报表已生成，当前为预估数据（2-3 天后自动升级为已结算）')
-          if (activeTab.value === 'logs') fetchLogs()
+          ElMessage.success(res.data.message || '已重算最近 10 个完整日，请查看发货费用核对状态')
+          if (activeTab.value === 'business') fetchBusinessData()
+          else if (activeTab.value === 'sku-profit') fetchSkuData()
+          else if (activeTab.value === 'logs') fetchLogs()
         }
       } catch (e) {
         ElMessage.error('生成失败')
@@ -1643,27 +1637,18 @@ export default {
     }
 
     // ============= 初始化日期 =============
-    const setBusinessDefaultDateRange = () => {
-      const end = new Date()
-      const start = new Date()
-      if (businessFilter.type === 'daily') {
-        start.setDate(start.getDate() - 30)
-      } else if (businessFilter.type === 'weekly') {
-        start.setDate(start.getDate() - 90)
-      } else if (businessFilter.type === 'monthly') {
-        start.setDate(start.getDate() - 365)
-      }
-      const fmt = (d) => d.toISOString().split('T')[0]
-      businessDateRange.value = [fmt(start), fmt(end)]
+    // 以站点日历计算默认筛选范围，不依赖浏览器所在时区。
+    const closedRange = (length) => {
+      const local = new Intl.DateTimeFormat('sv-SE', { timeZone:'America/Los_Angeles' }).format(new Date())
+      const today = Date.parse(local+'T00:00:00Z')
+      return [length,1].map(n=>new Date(today-n*86400000).toISOString().slice(0,10))
     }
-
+    const setBusinessDefaultDateRange = () => {
+      businessDateRange.value = closedRange(({ daily:30,weekly:90,monthly:365 })[businessFilter.type])
+    }
     const initDates = () => {
-      const end = new Date()
-      const start = new Date()
-      start.setDate(start.getDate() - 30)
-      const fmt = (d) => d.toISOString().split('T')[0]
       setBusinessDefaultDateRange()
-      skuDateRange.value = [fmt(start), fmt(end)]
+      skuDateRange.value = closedRange(30)
     }
 
     // ============= 监听分页变化 =============
@@ -1731,7 +1716,7 @@ export default {
       formatNumber, formatPercent, organicSales, isAcosHigh,
       getProfitRateTagType, getStatusTagType, getStatusLabel,
       getTurnoverClass, getLogStatusType, getLogStatusLabel, getReportTypeLabel,
-      getDataStatusLabel, getDataStatusType,
+      revision,
       handleShopChange, fetchBusinessData, handleBusinessTypeChange,
       onStartDateChange, onEndDateChange,
       fetchSkuData, onSkuStartDateChange, onSkuEndDateChange,

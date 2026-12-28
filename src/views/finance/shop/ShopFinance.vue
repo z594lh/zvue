@@ -4,7 +4,7 @@
       <div><h1>店铺财务</h1><span class="hint">亚马逊平台收支 · 不含采购、头程和平台外费用</span></div>
       <div class="actions">
         <el-button :icon="Refresh" @click="init">刷新</el-button>
-        <el-button v-if="canExport" type="primary" :disabled="!data" :icon="Download" :loading="exporting" @click="download">导出 Excel</el-button>
+        <el-button v-if="canExport && tab!==3" type="primary" :disabled="!data" :icon="Download" :loading="exporting" @click="download">导出 Excel</el-button>
       </div>
     </header>
     <div class="panel filters">
@@ -24,9 +24,9 @@
     <el-alert v-if="error" :title="error" type="error" :closable="false"/>
     <template v-if="shop && dates.length">
       <nav><button v-for="(label,i) in tabs" :key="label" :class="{active:tab===i}" @click="selectTab(i)">{{ label }}</button>
-        <span v-if="data" class="hint">{{ tab===2 ? '全部订单' : data.basis_label }} · 流水同步 {{ stamp(data.progress.events?.updated_at) }} · {{ currency }}</span>
+        <span v-if="data && tab!==3" class="hint">{{ tab===2 ? '全部订单' : data.basis_label }} · 流水同步 {{ stamp(data.progress.events?.updated_at) }} · {{ currency }}</span>
       </nav>
-      <div v-if="tab!==2" class="basis">
+      <div v-if="tab<2" class="basis">
         <el-radio-group v-model="basis" aria-label="核算口径" @change="load(quick)">
           <el-radio-button v-for="(label,key) in bases" :key="key" :label="key">{{ label }}</el-radio-button>
         </el-radio-group>
@@ -41,7 +41,8 @@
         <span class="hint">{{ tips[basis] }}</span>
       </div>
     </template>
-    <template v-if="data">
+    <FinanceBridge v-if="tab===3 && data && canReports" :data="data" :params="params"/>
+    <template v-else-if="data && tab!==3">
       <el-alert v-if="warnings.length" :title="warnings.join('。')" type="warning" show-icon :closable="false"/>
       <template v-if="tab===0">
         <section v-if="byTransaction" class="cards transaction">
@@ -98,9 +99,10 @@ import { hasPermission } from '@/composables/usePermission'
 import { finance, exportFinance, money, stamp } from '@/services/finance/shopFinance'
 import FinanceLines from './FinanceLines.vue'
 import FinanceSettlements from './FinanceSettlements.vue'
+const FinanceBridge = defineAsyncComponent(() => import('./FinanceBridge.vue'))
 const FinanceTrend = defineAsyncComponent(() => import('./FinanceTrend.vue'))
 const shops = ref([]), sid = ref(), currency = ref(), dates = ref([]), tab = ref(0), quick = ref('过去6个月')
-const view = computed(() => tab.value === 2 ? 'settlements' : 'overview')
+const view = computed(() => tab.value === 3 ? 'business' : tab.value === 2 ? 'settlements' : 'overview')
 const results = ref({})
 const data = computed(() => results.value[view.value])
 const error = ref(''), busy = ref(false), exporting = ref(false)
@@ -119,7 +121,8 @@ const sections = { earnings:'收益', fees:'亚马逊服务收费和费用', oth
 const notes = { earnings:'销售、退款、促销、赔偿及相关调整', fees:'配送、佣金、广告、仓储及费用返还等', other:'其他平台调整及小额验证款' }
 const params = computed(() => ({ basis:basis.value, shop_id: sid.value, currency: currency.value, start: dates.value[0], end: dates.value[1] }))
 const ranges = ['本月','上月','近30天','过去6个月','今年','全部历史']
-const tabs = ['财务总览','财务流水','结算与提现']
+const canReports = ref(hasPermission('reports:page'))
+const tabs = computed(()=>['财务总览','财务流水','结算与提现',...(canReports.value?['经营对账']:[])])
 const labels = { income: '正向入账', expenses: '负向入账', net: '净额' }
 
 const display = n => data.value.counts.booked ? money(n) : '—'
@@ -200,7 +203,7 @@ async function loadView (reset) {
   const key = view.value
   try {
     if (data.value) return
-    const result=await finance('summary',{ ...params.value, view:key },signal)
+    const result=key==='business' ? await finance('business',{ ...params.value, basis:'all' },signal) : await finance('summary',{ ...params.value, view:key },signal)
     if (signal.aborted) return
     // 切换期间若账本已同步，返回上一页签时重新核算，避免两个页签混用不同批次。
     const previous = results.value[key==='overview' ? 'settlements' : 'overview']
@@ -214,7 +217,7 @@ function selectTab (i) {
   const previous = view.value
   filters.value={}
   tab.value=i
-  if (previous!==view.value || error.value) loadView(false)
+  if (previous!==view.value || error.value) loadView(i===3 || previous==='business')
 }
 function openLines (category) { selectTab(1); filters.value={ category:category||'',bucket:'booked' } }
 async function download () {
@@ -228,6 +231,8 @@ async function download () {
   } finally { exporting.value=false }
 }
 function refreshAccess () {
+  canReports.value=hasPermission('reports:page')
+  if (!canReports.value && tab.value===3) selectTab(0)
   canExport.value=hasPermission('shop_finance:export')
   if (!hasPermission('shop_finance:view')) { begin(); shops.value=[]; busy.value=false; error.value='没有店铺财务查看权限' }
 }
