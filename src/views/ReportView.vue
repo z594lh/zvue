@@ -14,7 +14,7 @@
           <el-option label="全部店铺" :value="null" />
           <el-option v-for="shop in shopList" :key="shop.id" :label="shop.shop_name" :value="shop.id" />
         </el-select>
-        <el-button type="primary" :loading="generating" @click="handleGenerateYesterday">
+        <el-button v-if="activeTab!=='inventory'" type="primary" :loading="generating" @click="handleGenerateYesterday">
           <el-icon><Refresh /></el-icon> 重算最近 10 个完整日
         </el-button>
       </div>
@@ -438,190 +438,7 @@
       </div>
     </div>
 
-    <!-- ========== 库存周转 ========== -->
-    <div v-show="activeTab === 'inventory'" class="tab-content">
-      <div class="filter-bar">
-        <el-radio-group v-model="inventoryFilter.status" @change="fetchInventoryData">
-          <el-radio-button label="">全部</el-radio-button>
-          <el-radio-button label="normal">正常</el-radio-button>
-          <el-radio-button label="warning">预警</el-radio-button>
-          <el-radio-button label="slow">滞销</el-radio-button>
-          <el-radio-button label="out_of_stock">缺货</el-radio-button>
-        </el-radio-group>
-        <el-input v-model="inventoryKeyword" placeholder="搜索 SKU / ASIN / 产品名" clearable style="width:240px" @keyup.enter="fetchInventoryData">
-          <template #prefix><el-icon><Search /></el-icon></template>
-        </el-input>
-        <el-button type="primary" @click="fetchInventoryData"><el-icon><Search /></el-icon> 查询</el-button>
-        <el-button type="success" plain @click="handleGenerateInventory"><el-icon><Refresh /></el-icon> 刷新数据</el-button>
-      </div>
-
-      <!-- 汇总卡片 -->
-      <div class="summary-cards inventory-summary">
-        <div class="summary-card card-inventory-total">
-          <div class="card-icon"><el-icon size="28"><Box /></el-icon></div>
-          <div class="card-body">
-            <div class="card-label">总 SKU</div>
-            <div class="card-value">{{ inventoryStats.total_sku || 0 }}</div>
-          </div>
-        </div>
-        <div class="summary-card card-inventory-stock">
-          <div class="card-icon"><el-icon size="28"><OfficeBuilding /></el-icon></div>
-          <div class="card-body">
-            <div class="card-label">总库存</div>
-            <div class="card-value">{{ formatNumber(inventoryStats.total_stock, 0) }}</div>
-          </div>
-        </div>
-        <div class="summary-card card-status-normal clickable" @click="openInventoryStatusDialog('normal')">
-          <div class="card-icon"><el-icon size="28"><CircleCheck /></el-icon></div>
-          <div class="card-body">
-            <div class="card-label">正常</div>
-            <div class="card-value">{{ inventoryStats.normal_count || 0 }}</div>
-          </div>
-        </div>
-        <div class="summary-card card-status-warning clickable" @click="openInventoryStatusDialog('warning')">
-          <div class="card-icon"><el-icon size="28"><Warning /></el-icon></div>
-          <div class="card-body">
-            <div class="card-label">预警</div>
-            <div class="card-value">{{ inventoryStats.warning_count || 0 }}</div>
-          </div>
-        </div>
-        <div class="summary-card card-status-slow clickable" @click="openInventoryStatusDialog('slow')">
-          <div class="card-icon"><el-icon size="28"><Timer /></el-icon></div>
-          <div class="card-body">
-            <div class="card-label">滞销</div>
-            <div class="card-value">{{ inventoryStats.slow_count || 0 }}</div>
-          </div>
-        </div>
-        <div class="summary-card card-status-out clickable" @click="openInventoryStatusDialog('out_of_stock')">
-          <div class="card-icon"><el-icon size="28"><CircleClose /></el-icon></div>
-          <div class="card-body">
-            <div class="card-label">缺货</div>
-            <div class="card-value">{{ inventoryStats.out_of_stock_count || 0 }}</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 数据表格 -->
-      <div class="table-card">
-        <div class="chart-header"><h3><el-icon><List /></el-icon> 库存周转明细</h3></div>
-        <el-table :data="inventoryList" v-loading="inventoryLoading" style="width:100%" :header-cell-style="{background:'#f8f9fa',color:'#555',fontWeight:600}">
-          <el-table-column label="产品" min-width="220">
-            <template #default="scope">
-              <div class="product-cell-simple">
-                <div class="product-name">{{ scope.row.product_name || '-' }}</div>
-                <div class="product-code">{{ scope.row.asin }} / {{ scope.row.sku }}</div>
-              </div>
-            </template>
-          </el-table-column>
-          <el-table-column prop="current_stock" label="FBA库存" align="right" width="100" />
-          <el-table-column prop="inbound_qty" label="在途" align="right" width="90" />
-          <el-table-column prop="total_available" label="总可用" align="right" width="100" />
-          <el-table-column prop="avg_daily_sales" label="日均销" align="right" width="100">
-            <template #default="scope">{{ Number(scope.row.avg_daily_sales || 0).toFixed(1) }}</template>
-          </el-table-column>
-          <el-table-column prop="sales_30d" label="30天销量" align="right" width="100" />
-          <el-table-column prop="turnover_days" label="周转天" align="right" width="90">
-            <template #default="scope">
-              <span :class="getTurnoverClass(scope.row.turnover_days, scope.row.stock_status)">
-                {{ scope.row.turnover_days === 9999 ? '—' : (scope.row.turnover_days || '-') }}
-              </span>
-            </template>
-          </el-table-column>
-          <el-table-column prop="stock_status" label="状态" align="center" width="90">
-            <template #default="scope">
-              <el-tag :type="getStatusTagType(scope.row.stock_status)" size="small">
-                {{ getStatusLabel(scope.row.stock_status) }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="last_sale_date" label="最后销售" align="center" width="110">
-            <template #default="scope">
-              {{ scope.row.last_sale_date || '从未销售' }}
-            </template>
-          </el-table-column>
-          <el-table-column prop="days_without_sale" label="无销售天" align="right" width="100">
-            <template #default="scope">
-              {{ scope.row.days_without_sale === 999 ? '—' : (scope.row.days_without_sale || 0) }}
-            </template>
-          </el-table-column>
-          <el-table-column prop="suggested_replenish" label="建议补货" align="right" width="100">
-            <template #default="scope">
-              <span :class="scope.row.suggested_replenish > 0 ? 'text-warning' : ''">{{ scope.row.suggested_replenish || 0 }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column prop="unit_cost" label="单件成本" align="right" width="110">
-            <template #default="scope">${{ formatNumber(scope.row.unit_cost) }}</template>
-          </el-table-column>
-          <el-table-column prop="inventory_value" label="库存货值" align="right" width="120">
-            <template #default="scope">${{ formatNumber(scope.row.inventory_value) }}</template>
-          </el-table-column>
-        </el-table>
-        <el-pagination
-          v-model:current-page="inventoryPage"
-          v-model:page-size="inventoryPageSize"
-          :total="inventoryTotal"
-          :page-sizes="[10, 20, 50]"
-          layout="total, sizes, prev, pager, next"
-          class="pagination"
-        />
-      </div>
-
-      <!-- 库存状态图 -->
-      <div class="chart-row">
-        <div class="chart-card half">
-          <div class="chart-header"><h3><el-icon><PieChart /></el-icon> 库存状态分布</h3></div>
-          <div ref="inventoryPieRef" class="chart-body" style="height:300px;"></div>
-        </div>
-        <div class="chart-card half">
-          <div class="chart-header"><h3><el-icon><Histogram /></el-icon> 周转天数分布</h3></div>
-          <div ref="turnoverDistRef" class="chart-body" style="height:300px;"></div>
-        </div>
-      </div>
-
-      <!-- 库存状态SKU弹框 -->
-      <el-dialog
-        v-model="inventoryDialogVisible"
-        :title="inventoryDialogTitle"
-        width="900px"
-        top="10vh"
-        destroy-on-close
-      >
-        <el-table :data="inventoryDialogList" v-loading="inventoryDialogLoading" style="width:100%" :header-cell-style="{background:'#f8f9fa',color:'#555',fontWeight:600}">
-          <el-table-column label="产品" min-width="240">
-            <template #default="scope">
-              <div class="product-cell-simple">
-                <div class="product-name">{{ scope.row.product_name || '-' }}</div>
-                <div class="product-code">{{ scope.row.asin }} / {{ scope.row.sku }}</div>
-              </div>
-            </template>
-          </el-table-column>
-          <el-table-column prop="current_stock" label="FBA库存" align="right" width="100" />
-          <el-table-column prop="turnover_days" label="周转天" align="right" width="90">
-            <template #default="scope">
-              {{ scope.row.turnover_days === 9999 ? '—' : (scope.row.turnover_days || '-') }}
-            </template>
-          </el-table-column>
-          <el-table-column prop="last_sale_date" label="最后销售" align="center" width="110">
-            <template #default="scope">
-              {{ scope.row.last_sale_date || '从未销售' }}
-            </template>
-          </el-table-column>
-          <el-table-column prop="days_without_sale" label="无销售天" align="right" width="100">
-            <template #default="scope">
-              {{ scope.row.days_without_sale === 999 ? '—' : (scope.row.days_without_sale || 0) }}
-            </template>
-          </el-table-column>
-        </el-table>
-        <el-pagination
-          v-model:current-page="inventoryDialogPage"
-          v-model:page-size="inventoryDialogPageSize"
-          :total="inventoryDialogTotal"
-          :page-sizes="[10, 20, 50]"
-          layout="total, sizes, prev, pager, next"
-          class="pagination"
-        />
-      </el-dialog>
-    </div>
+    <TurnoverReport v-if="activeTab==='inventory'" :shop-id="selectedShop"/>
 
     <!-- ========== 生成日志 ========== -->
     <div v-show="activeTab === 'logs'" class="tab-content">
@@ -685,29 +502,29 @@ import * as echarts from 'echarts'
 import {
   DataLine, Money, Coin, ShoppingCart, Promotion, RefreshLeft, Ship,
   TrendCharts, PieChart, DataAnalysis, List, Search, Download,
-  Refresh, Top, Bottom, Histogram, Box, OfficeBuilding,
-  Wallet, CircleCheck, Warning, Timer, CircleClose, ArrowUp, ArrowDown
+  Refresh, Top, Bottom, Histogram, Box,
+  Wallet, ArrowUp, ArrowDown
 } from '@element-plus/icons-vue'
 import {
   getShopOptions,
   getBusinessReports, getBusinessSummary, getBusinessTrend, getBusinessCostBreakdown,
   getSkuProfitTop, getSkuProfitAggregate,
-  getInventoryTurnover, getInventoryStats, getInventoryByStatus,
   getGenerationLogs,
-  generateYesterdayReports, generateInventoryTurnover
+  generateYesterdayReports
 } from '@/services/api.js'
 
+import TurnoverReport from './amazon/inventory/TurnoverReport.vue'
 import BusinessCheck from '@/components/reports/BusinessCheck.vue'
 import BusinessCutoff from '@/components/reports/BusinessCutoff.vue'
 
 export default {
   name: 'ReportView',
   components: {
-    BusinessCheck, BusinessCutoff,
+    BusinessCheck, BusinessCutoff, TurnoverReport,
     DataLine, Money, Coin, ShoppingCart, Promotion, RefreshLeft, Ship,
     TrendCharts, PieChart, DataAnalysis, List, Search, Download,
-    Refresh, Top, Bottom, Histogram, Box, OfficeBuilding,
-    Wallet, CircleCheck, Warning, Timer, CircleClose, ArrowUp, ArrowDown
+    Refresh, Top, Bottom, Histogram, Box,
+    Wallet, ArrowUp, ArrowDown
   },
   setup() {
     const activeTab = ref('business')
@@ -730,8 +547,6 @@ export default {
     let topLossChart = null
     let skuCostPieChart = null
     let profitDistChart = null
-    let inventoryPieChart = null
-    let turnoverDistChart = null
 
     const trendChartRef = ref(null)
     const costPieChartRef = ref(null)
@@ -740,8 +555,6 @@ export default {
     const topLossChartRef = ref(null)
     const skuCostPieRef = ref(null)
     const profitDistChartRef = ref(null)
-    const inventoryPieRef = ref(null)
-    const turnoverDistRef = ref(null)
 
     // ============= 经营报表 =============
     const businessFilter = reactive({ type: 'daily' })
@@ -796,26 +609,6 @@ export default {
     const topSalesSkus = ref([])
     const topProfitSkus = ref([])
 
-    // ============= 库存周转 =============
-    const inventoryFilter = reactive({ status: '' })
-    const inventoryKeyword = ref('')
-    const inventoryStats = reactive({})
-    const inventoryList = ref([])
-    const inventoryLoading = ref(false)
-    const inventoryPage = ref(1)
-    const inventoryPageSize = ref(20)
-    const inventoryTotal = ref(0)
-
-    // 库存状态弹框
-    const inventoryDialogVisible = ref(false)
-    const inventoryDialogStatus = ref('')
-    const inventoryDialogTitle = ref('')
-    const inventoryDialogList = ref([])
-    const inventoryDialogLoading = ref(false)
-    const inventoryDialogPage = ref(1)
-    const inventoryDialogPageSize = ref(20)
-    const inventoryDialogTotal = ref(0)
-
     // ============= 生成日志 =============
     const logFilter = reactive({ report_type: '', status: '' })
     const logList = ref([])
@@ -861,23 +654,6 @@ export default {
       return 'danger'
     }
 
-    const getStatusTagType = (status) => {
-      const map = { normal: 'success', warning: 'warning', slow: 'info', out_of_stock: 'danger' }
-      return map[status] || 'info'
-    }
-
-    const getStatusLabel = (status) => {
-      const map = { normal: '正常', warning: '预警', slow: '滞销', out_of_stock: '缺货' }
-      return map[status] || status
-    }
-
-    const getTurnoverClass = (days, status) => {
-      if (status === 'out_of_stock') return 'text-danger'
-      if (days > 90) return 'text-danger'
-      if (days <= 7) return 'text-warning'
-      return ''
-    }
-
     const getLogStatusType = (status) => {
       const map = { success: 'success', failed: 'danger', running: 'warning' }
       return map[status] || 'info'
@@ -914,7 +690,6 @@ export default {
     const handleShopChange = () => {
       if (activeTab.value === 'business') fetchBusinessData()
       else if (activeTab.value === 'sku-profit') fetchSkuData()
-      else if (activeTab.value === 'inventory') fetchInventoryData()
     }
 
     const fetchBusinessData = async () => {
@@ -1110,70 +885,6 @@ export default {
       fetchSkuData()
     }
 
-    const fetchInventoryData = async () => {
-      fetchInventoryStats()
-      fetchInventoryList()
-    }
-
-    const fetchInventoryStats = async () => {
-      try {
-        const res = await getInventoryStats({ shop_id: selectedShop.value })
-        if (res.data.status === 'success') {
-          const data = res.data.data || {}
-          Object.assign(inventoryStats, data.overall || {})
-          updateInventoryPie(data.by_status || [])
-        }
-      } catch (e) { console.error(e) }
-    }
-
-    const fetchInventoryList = async () => {
-      inventoryLoading.value = true
-      try {
-        const params = {
-          status: inventoryFilter.status,
-          keyword: inventoryKeyword.value,
-          shop_id: selectedShop.value,
-          page: inventoryPage.value,
-          page_size: inventoryPageSize.value
-        }
-        const res = await getInventoryTurnover(params)
-        if (res.data.status === 'success') {
-          inventoryList.value = res.data.data.list || []
-          inventoryTotal.value = res.data.data.total || 0
-          updateTurnoverDistChart(inventoryList.value)
-        }
-      } catch (e) { console.error(e) }
-      finally { inventoryLoading.value = false }
-    }
-
-    const openInventoryStatusDialog = (status) => {
-      const statusMap = { normal: '正常', warning: '预警', slow: '滞销', out_of_stock: '缺货' }
-      inventoryDialogStatus.value = status
-      inventoryDialogTitle.value = `${statusMap[status] || status} SKU 列表`
-      inventoryDialogPage.value = 1
-      inventoryDialogPageSize.value = 20
-      inventoryDialogVisible.value = true
-      fetchInventoryDialogList()
-    }
-
-    const fetchInventoryDialogList = async () => {
-      inventoryDialogLoading.value = true
-      try {
-        const params = {
-          status: inventoryDialogStatus.value,
-          shop_id: selectedShop.value,
-          page: inventoryDialogPage.value,
-          page_size: inventoryDialogPageSize.value
-        }
-        const res = await getInventoryByStatus(params)
-        if (res.data.status === 'success') {
-          inventoryDialogList.value = res.data.data.list || []
-          inventoryDialogTotal.value = res.data.data.total || 0
-        }
-      } catch (e) { console.error(e) }
-      finally { inventoryDialogLoading.value = false }
-    }
-
     const fetchLogs = async () => {
       logLoading.value = true
       try {
@@ -1209,19 +920,6 @@ export default {
         console.error(e)
       } finally {
         generating.value = false
-      }
-    }
-
-    const handleGenerateInventory = async () => {
-      try {
-        const res = await generateInventoryTurnover({ shop_id: selectedShop.value })
-        if (res.data.status === 'success') {
-          ElMessage.success('库存周转数据已刷新')
-          fetchInventoryData()
-        }
-      } catch (e) {
-        ElMessage.error('刷新失败')
-        console.error(e)
       }
     }
 
@@ -1515,90 +1213,6 @@ export default {
       }, true)
     }
 
-    const updateInventoryPie = (data) => {
-      if (!inventoryPieChart) return
-      const statusMap = { normal: '正常', warning: '预警', slow: '滞销', out_of_stock: '缺货' }
-      const colorMap = { normal: '#10b981', warning: '#f59e0b', slow: '#6b7280', out_of_stock: '#ef4444' }
-      if (data.length === 0) {
-        inventoryPieChart.setOption({
-          tooltip: { show: false },
-          legend: { show: false },
-          graphic: [{
-            type: 'text',
-            left: 'center',
-            top: 'middle',
-            style: { text: '暂无数据', fill: '#999', fontSize: 16 }
-          }],
-          series: []
-        }, true)
-        return
-      }
-      const pieData = data.map(d => ({
-        value: d.count || 0,
-        name: statusMap[d.stock_status] || d.stock_status || '未知',
-        itemStyle: { color: colorMap[d.stock_status] || '#667eea' }
-      }))
-      inventoryPieChart.setOption({
-        tooltip: { trigger: 'item', formatter: '{b}: {c} SKU ({d}%)' },
-        legend: { orient: 'vertical', left: 'left', top: 'center' },
-        graphic: [],
-        series: [{
-          type: 'pie',
-          radius: ['40%', '70%'],
-          center: ['60%', '50%'],
-          avoidLabelOverlap: true,
-          itemStyle: { borderRadius: 8, borderColor: '#fff', borderWidth: 2 },
-          label: { show: true, formatter: '{b}\n{d}%' },
-          data: pieData
-        }]
-      }, true)
-    }
-
-    const updateTurnoverDistChart = (data) => {
-      if (!turnoverDistChart) return
-      if (data.length === 0) {
-        turnoverDistChart.setOption({
-          tooltip: { show: false },
-          xAxis: { type: 'category', data: ['暂无数据'], axisLabel: { color: '#999' } },
-          yAxis: { type: 'value', show: false },
-          graphic: [{
-            type: 'text',
-            left: 'center',
-            top: 'middle',
-            style: { text: '暂无数据', fill: '#999', fontSize: 16 }
-          }],
-          series: []
-        }, true)
-        return
-      }
-      const ranges = { '≤7天': 0, '8-30天': 0, '31-60天': 0, '61-90天': 0, '>90天': 0, '缺货': 0 }
-      data.forEach(row => {
-        if (row.stock_status === 'out_of_stock') ranges['缺货']++
-        else if (!row.turnover_days || row.turnover_days <= 7) ranges['≤7天']++
-        else if (row.turnover_days <= 30) ranges['8-30天']++
-        else if (row.turnover_days <= 60) ranges['31-60天']++
-        else if (row.turnover_days <= 90) ranges['61-90天']++
-        else ranges['>90天']++
-      })
-      turnoverDistChart.setOption({
-        tooltip: { trigger: 'axis' },
-        grid: { left: 50, right: 30, top: 20, bottom: 30 },
-        xAxis: { type: 'category', data: Object.keys(ranges), axisLabel: { color: '#666' } },
-        yAxis: { type: 'value', splitLine: { lineStyle: { color: '#f0f0f0' } } },
-        series: [{
-          type: 'bar',
-          data: Object.values(ranges),
-          itemStyle: {
-            color: (params) => {
-              const colors = ['#ef4444', '#f59e0b', '#3b82f6', '#8b5cf6', '#6b7280', '#dc2626']
-              return colors[params.dataIndex] || '#667eea'
-            },
-            borderRadius: [4, 4, 0, 0]
-          }
-        }]
-      }, true)
-    }
-
     // ============= 初始化图表 =============
     const initCharts = () => {
       if (trendChartRef.value) trendChart = echarts.init(trendChartRef.value)
@@ -1608,8 +1222,6 @@ export default {
       if (topLossChartRef.value) topLossChart = echarts.init(topLossChartRef.value)
       if (skuCostPieRef.value) skuCostPieChart = echarts.init(skuCostPieRef.value)
       if (profitDistChartRef.value) profitDistChart = echarts.init(profitDistChartRef.value)
-      if (inventoryPieRef.value) inventoryPieChart = echarts.init(inventoryPieRef.value)
-      if (turnoverDistRef.value) turnoverDistChart = echarts.init(turnoverDistRef.value)
     }
 
     const disposeCharts = () => {
@@ -1620,8 +1232,6 @@ export default {
       topLossChart?.dispose()
       skuCostPieChart?.dispose()
       profitDistChart?.dispose()
-      inventoryPieChart?.dispose()
-      turnoverDistChart?.dispose()
     }
 
     const resizeCharts = () => {
@@ -1632,8 +1242,6 @@ export default {
       topLossChart?.resize()
       skuCostPieChart?.resize()
       profitDistChart?.resize()
-      inventoryPieChart?.resize()
-      turnoverDistChart?.resize()
     }
 
     // ============= 初始化日期 =============
@@ -1660,14 +1268,6 @@ export default {
       if (activeTab.value === 'sku-profit') fetchSkuList()
     })
 
-    watch([inventoryPage, inventoryPageSize], () => {
-      if (activeTab.value === 'inventory') fetchInventoryList()
-    })
-
-    watch([inventoryDialogPage, inventoryDialogPageSize], () => {
-      if (inventoryDialogVisible.value) fetchInventoryDialogList()
-    })
-
     watch([logPage, logPageSize], () => {
       if (activeTab.value === 'logs') fetchLogList()
     })
@@ -1679,7 +1279,6 @@ export default {
         resizeCharts()
         if (val === 'business') fetchBusinessData()
         else if (val === 'sku-profit') fetchSkuData()
-        else if (val === 'inventory') fetchInventoryData()
         else if (val === 'logs') fetchLogs()
       })
     })
@@ -1703,25 +1302,20 @@ export default {
       activeTab, tabs, selectedShop, shopList, generating,
       trendChartRef, costPieChartRef, profitBarChartRef,
       topProfitChartRef, topLossChartRef, skuCostPieRef, profitDistChartRef,
-      inventoryPieRef, turnoverDistRef,
       businessFilter, businessDateRange, businessSummary, costBreakdown, costTreemapItems, businessList,
       businessLoading, businessPage, businessPageSize, businessTotal, trendMetric,
       skuDateRange, skuKeyword, skuList, skuLoading, skuPage, skuPageSize, skuTotal,
       topOrderSkus, topSalesSkus, topProfitSkus,
-      inventoryFilter, inventoryKeyword, inventoryStats, inventoryList,
-      inventoryLoading, inventoryPage, inventoryPageSize, inventoryTotal,
-      inventoryDialogVisible, inventoryDialogTitle, inventoryDialogStatus, inventoryDialogList,
-      inventoryDialogLoading, inventoryDialogPage, inventoryDialogPageSize, inventoryDialogTotal,
       logFilter, logList, logLoading, logPage, logPageSize, logTotal,
       formatNumber, formatPercent, organicSales, isAcosHigh,
-      getProfitRateTagType, getStatusTagType, getStatusLabel,
-      getTurnoverClass, getLogStatusType, getLogStatusLabel, getReportTypeLabel,
+      getProfitRateTagType,
+      getLogStatusType, getLogStatusLabel, getReportTypeLabel,
       revision,
       handleShopChange, fetchBusinessData, handleBusinessTypeChange,
       onStartDateChange, onEndDateChange,
       fetchSkuData, onSkuStartDateChange, onSkuEndDateChange,
-      fetchInventoryData, openInventoryStatusDialog, fetchInventoryDialogList, fetchLogs, fetchLogList,
-      handleGenerateYesterday, handleGenerateInventory,
+      fetchLogs, fetchLogList,
+      handleGenerateYesterday,
       updateTrendChart, updateCostPieChart, exportBusiness, exportSkuProfit
     }
   }
@@ -1839,10 +1433,6 @@ export default {
   grid-column: span 1;
 }
 
-.summary-cards.inventory-summary {
-  grid-template-columns: repeat(6, 1fr);
-}
-
 .summary-card {
   background: #fff;
   border-radius: 14px;
@@ -1881,15 +1471,6 @@ export default {
 .card-ad .card-icon { background: linear-gradient(135deg, #f59e0b, #d97706); }
 .card-refund .card-icon { background: linear-gradient(135deg, #ef4444, #dc2626); }
 .card-headway .card-icon { background: linear-gradient(135deg, #8b5cf6, #7c3aed); }
-.card-inventory-total .card-icon { background: linear-gradient(135deg, #667eea, #764ba2); }
-.card-inventory-stock .card-icon { background: linear-gradient(135deg, #3b82f6, #2563eb); }
-.card-inventory-inbound .card-icon { background: linear-gradient(135deg, #f59e0b, #d97706); }
-.card-inventory-value .card-icon { background: linear-gradient(135deg, #10b981, #059669); }
-.card-status-normal .card-icon { background: linear-gradient(135deg, #10b981, #059669); }
-.card-status-warning .card-icon { background: linear-gradient(135deg, #f59e0b, #d97706); }
-.card-status-slow .card-icon { background: linear-gradient(135deg, #6b7280, #4b5563); }
-.card-status-out .card-icon { background: linear-gradient(135deg, #ef4444, #dc2626); }
-
 .card-body {
   flex: 1;
   min-width: 0;
@@ -2203,7 +1784,6 @@ export default {
   .summary-cards.business-summary .card-cost { grid-column: span 2; }
   .summary-cards.sku-summary { grid-template-columns: repeat(2, 1fr); }
   .summary-cards.sku-summary .card-sku-profit { grid-column: span 2; }
-  .summary-cards.inventory-summary { grid-template-columns: repeat(3, 1fr); }
   .chart-row { grid-template-columns: 1fr; }
 }
 
@@ -2215,7 +1795,6 @@ export default {
   .summary-cards.business-summary .card-cost { grid-column: span 1; }
   .summary-cards.sku-summary { grid-template-columns: repeat(1, 1fr); }
   .summary-cards.sku-summary .card-sku-profit { grid-column: span 1; }
-  .summary-cards.inventory-summary { grid-template-columns: repeat(2, 1fr); }
   .tab-item { padding: 8px 12px; font-size: 13px; }
   .filter-bar { gap: 8px; }
   .date-range-pickers { width: 100%; }

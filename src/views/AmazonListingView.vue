@@ -846,6 +846,7 @@ export default {
     })
 
     const { initFromQuery, syncQuery, watchQuery } = useListQuerySync({
+      shop_id: { get: () => selectedShopId.value, set: v => { if (shopList.value.some(s => s.id === v)) selectedShopId.value = v }, type: 'number' },
       page: { get: () => pagination.page, set: v => pagination.page = v, type: 'number', default: 1 },
       page_size: { get: () => pagination.page_size, set: v => pagination.page_size = v, type: 'number', default: 20 },
       sku: { get: () => searchForm.sku, set: v => searchForm.sku = v },

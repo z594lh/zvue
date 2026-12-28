@@ -160,7 +160,7 @@ const routes = [
     path: '/amazon-inventory',
     name: 'AmazonInventory',
     component: AmazonInventoryView,
-    meta: { title: '库存列表', componentName: 'AmazonInventoryView' }
+    meta: { title: '库存管理', componentName: 'AmazonInventoryView' }
   },
   {
     path: '/amazon-orders',
