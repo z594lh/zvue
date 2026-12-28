@@ -22,9 +22,9 @@
       <span class="hint">{{ shop?.zone }}</span>
     </div>
     <el-alert v-if="error" :title="error" type="error" :closable="false"/>
-    <template v-if="data">
+    <template v-if="shop && dates.length">
       <nav><button v-for="(label,i) in tabs" :key="label" :class="{active:tab===i}" @click="selectTab(i)">{{ label }}</button>
-        <span class="hint">{{ tab===2 ? '全部订单' : data.basis_label }} · 流水同步 {{ stamp(data.progress.events?.updated_at) }} · {{ currency }}</span>
+        <span v-if="data" class="hint">{{ tab===2 ? '全部订单' : data.basis_label }} · 流水同步 {{ stamp(data.progress.events?.updated_at) }} · {{ currency }}</span>
       </nav>
       <div v-if="tab!==2" class="basis">
         <el-radio-group v-model="basis" aria-label="核算口径" @change="load(quick)">
@@ -40,6 +40,8 @@
         </el-tooltip>
         <span class="hint">{{ tips[basis] }}</span>
       </div>
+    </template>
+    <template v-if="data">
       <el-alert v-if="warnings.length" :title="warnings.join('。')" type="warning" show-icon :closable="false"/>
       <template v-if="tab===0">
         <section v-if="byTransaction" class="cards transaction">
@@ -98,7 +100,10 @@ import FinanceLines from './FinanceLines.vue'
 import FinanceSettlements from './FinanceSettlements.vue'
 const FinanceTrend = defineAsyncComponent(() => import('./FinanceTrend.vue'))
 const shops = ref([]), sid = ref(), currency = ref(), dates = ref([]), tab = ref(0), quick = ref('过去6个月')
-const data = ref(), error = ref(''), busy = ref(false), exporting = ref(false)
+const view = computed(() => tab.value === 2 ? 'settlements' : 'overview')
+const results = ref({})
+const data = computed(() => results.value[view.value])
+const error = ref(''), busy = ref(false), exporting = ref(false)
 const filters = ref({}), canExport = ref(hasPermission('shop_finance:export'))
 const shop = computed(() => shops.value.find(s => s.id === sid.value))
 const bases = { standard:'标准订单', all:'全部订单', invoiced:'发票订单', released:'全部订单 · 已释放' }
@@ -121,8 +126,9 @@ const display = n => data.value.counts.booked ? money(n) : '—'
 const warnings = computed(() => {
   const d = data.value, issues = []
   if (!d) return issues
-  const names = { events:'流水', groups:'结算组', reports:'结算报告', history:'历史', ownership:'跨站核对' }
-  for (const [k,v] of Object.entries(d.progress)) if (v.issue) issues.push(names[k]+' · '+v.issue)
+  const names = { events:'流水', groups:'结算组', reports:'结算报告', history:'历史', daily:'每日汇总', ownership:'跨站核对',
+    orders:'订单商品', rates:'实际费率', recent:'近月复核', pending_review:'暂缓款复核', history_review:'历史分段复核' }
+  for (const [k,v] of Object.entries(d.progress)) if (v.issue) issues.push((names[k] || '财务同步')+' · '+v.issue)
   if (!d.progress.groups?.updated_at && tab.value===2) issues.push('尚未同步结算余额')
   if (tab.value===2 && d.balance && Date.now()-Date.parse(d.balance.observed_at)>86400000) issues.push('余额快照超过一天未更新')
   if (dates.value[0]<d.progress.events?.covered_from?.slice(0,10)) issues.push('所选开始日期早于平台流水覆盖范围，早期数据可能不完整')
@@ -161,11 +167,11 @@ function changeShop () {
   else load()
 }
 let controller
-function begin () {
+function begin (reset = true) {
   controller?.abort()
   controller = new AbortController()
   busy.value=true
-  data.value=null
+  if (reset) results.value={}
   error.value=''
   filters.value={}
   return controller.signal
@@ -187,14 +193,29 @@ async function init () {
 }
 async function load (source) {
   quick.value = ranges.includes(source) ? source : ''
-  const signal = begin()
+  await loadView(true)
+}
+async function loadView (reset) {
+  const signal = begin(reset)
+  const key = view.value
   try {
-    const result=await finance('summary',params.value,signal)
-    if (!signal.aborted) data.value=result
+    if (data.value) return
+    const result=await finance('summary',{ ...params.value, view:key },signal)
+    if (signal.aborted) return
+    // 切换期间若账本已同步，返回上一页签时重新核算，避免两个页签混用不同批次。
+    const previous = results.value[key==='overview' ? 'settlements' : 'overview']
+    if (previous && JSON.stringify(previous.progress)!==JSON.stringify(result.progress)) results.value={}
+    results.value[key]=result
   } catch (e) { if (!signal.aborted) error.value=e.response?.data?.message || '财务数据加载失败' }
   finally { if (!signal.aborted) busy.value=false }
 }
-function selectTab (i) { if (tab.value!==i) { filters.value={}; tab.value=i } }
+function selectTab (i) {
+  if (tab.value===i && !error.value) return
+  const previous = view.value
+  filters.value={}
+  tab.value=i
+  if (previous!==view.value || error.value) loadView(false)
+}
 function openLines (category) { selectTab(1); filters.value={ category:category||'',bucket:'booked' } }
 async function download () {
   exporting.value=true
