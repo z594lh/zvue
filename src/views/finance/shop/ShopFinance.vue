@@ -41,7 +41,7 @@
         <span class="hint">{{ tips[basis] }}</span>
       </div>
     </template>
-    <FinanceBridge v-if="tab===3 && data && canReports" :data="data" :params="params"/>
+    <FinanceBridge v-if="tab===3 && data && canReports" :data="data" :params="params" @cutoff="useReportEnd"/>
     <template v-else-if="data && tab!==3">
       <el-alert v-if="warnings.length" :title="warnings.join('。')" type="warning" show-icon :closable="false"/>
       <template v-if="tab===0">
@@ -163,6 +163,10 @@ function preset (s) {
   if (s==='全部历史') from=shop.value.first[currency.value] || today
   dates.value=[from,to]
   load(s)
+}
+function useReportEnd (day) {
+  dates.value = [dates.value[0], day]
+  load()
 }
 function changeShop () {
   currency.value = shop.value.currency

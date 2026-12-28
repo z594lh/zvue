@@ -44,24 +44,16 @@
         <template #default="{row}"><b :class="Number(row.amount)<0 ? 'neg' : 'pos'">{{ money(row.amount) }}</b></template>
       </el-table-column>
       <el-table-column v-if="!settlement" align="center" width="80" fixed="right" label="交易"><template #default="{row}">
-        <el-button link type="primary" @click="detail(row)">详情</el-button>
+        <el-button link type="primary" @click="transaction.open(row.transaction_id)">详情</el-button>
       </template></el-table-column>
     </el-table>
     <el-pagination v-if="data" layout="total, prev, pager, next, jumper" :page-size="30" :total="data.total" :current-page="page" @current-change="load"/>
-    <el-drawer v-model="visible" title="亚马逊交易详情" size="min(720px,95vw)" append-to-body destroy-on-close>
-      <template v-if="raw">
-        <h3>{{ raw.description }} · {{ money(raw.totalAmount.currencyAmount) }} {{ params.currency }}</h3>
-        <p>{{ raw.transactionId }}</p>
-        <p>{{ raw.transactionStatus }} · {{ raw.postedDate }}</p>
-        <details open><summary>金额拆分</summary><pre>{{ JSON.stringify(raw.breakdowns,null,2) }}</pre></details>
-        <details><summary>原始交易字段</summary><pre>{{ JSON.stringify(raw,null,2) }}</pre></details>
-      </template>
-    </el-drawer>
+    <FinanceTransaction ref="transaction" :params="params"/>
   </section>
 </template>
 <script setup>
 import { computed, reactive, ref, onBeforeUnmount, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import FinanceTransaction from './FinanceTransaction.vue'
 import { hasPermission } from '@/composables/usePermission'
 import { accountTypes, buckets, finance, money, stamp } from '@/services/finance/shopFinance'
 const props = defineProps({ params: Object, categories: Array, initial: Object, settlement: String })
@@ -71,8 +63,8 @@ function refreshAccess () { canViewOrders.value = hasPermission('amazon_orders:p
 const visibleBuckets = computed(() => Object.fromEntries(Object.entries(buckets).filter(([key]) => !byTransaction.value || key !== 'pending')))
 const emit = defineEmits(['filter','open-order'])
 const filters = reactive({ bucket: 'booked', category: '', direction: '', q: '', ...props.initial })
-const data = ref(), loading = ref(false), page = ref(1), error = ref(''), raw = ref(), visible = ref(false)
-let request, info
+const data = ref(), loading = ref(false), page = ref(1), error = ref(''), transaction = ref()
+let request
 async function load (n) {
   request?.abort()
   const current = request = new AbortController()
@@ -88,17 +80,9 @@ async function load (n) {
   } finally { if (!current.signal.aborted) loading.value = false }
 }
 function changeBucket () { filters.category = ''; load(1) }
-async function detail (row) {
-  info?.abort()
-  const current = info = new AbortController()
-  try {
-    const result = await finance('detail', { ...props.params, transaction_id: row.transaction_id }, current.signal)
-    if (!current.signal.aborted) { raw.value = result; visible.value = true }
-  } catch { if (!current.signal.aborted) ElMessage.error('读取交易详情失败') }
-}
 onMounted(() => { window.addEventListener('erp-auth-change',refreshAccess); load(1) })
 onBeforeUnmount(() => window.removeEventListener('erp-auth-change',refreshAccess))
-onBeforeUnmount(() => { request?.abort(); info?.abort() })
+onBeforeUnmount(() => request?.abort())
 </script>
 <style scoped>
 .order-link{color:#3057da;text-underline-offset:3px;text-decoration:none;white-space:nowrap}
@@ -106,6 +90,4 @@ onBeforeUnmount(() => { request?.abort(); info?.abort() })
 .filter{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px}
 small{display:block;color:#748398}
 .el-pagination{justify-content:flex-end;margin-top:18px}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fd;padding:14px;line-height:1.6}
-summary{cursor:pointer;margin-top:20px;font-weight:600}
 </style>
