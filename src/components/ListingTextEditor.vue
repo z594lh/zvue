@@ -185,6 +185,7 @@ onMounted(() => {
   } catch { /* 缓存损坏不导致页面崩溃 */ }
 })
 onBeforeUnmount(() => { disposed = true; clearTimeout(timer); readRevision++ })
+defineExpose({ dirty:computed(()=>editing.value && changed.value), busy })
 </script>
 
 <style scoped>

@@ -100,9 +100,10 @@
 </template>
 
 <script setup>
+import { marketLabel } from '@/services/amazon/marketplaces'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Refresh, Search } from '@element-plus/icons-vue'
-import { getListingPromotions, promotionTypeLabels as types } from '@/services/amazon/listingPromotions'
+import { promotionTime as dateTime, getListingPromotions, promotionTypeLabels as types } from '@/services/amazon/listingPromotions'
 
 const props = defineProps({
   shopId: { type: [Number, String], required: true },
@@ -113,10 +114,6 @@ const emit = defineEmits(['close'])
 const statuses = { RUNNING: '进行中', UPCOMING: '即将开始', PROCESSING: '处理中', EXPIRED: '已结束', FAILED: '失败', CANCELLING: '取消中', CANCELLED: '已取消' }
 const stacking = { ALLOWED: '允许', NOT_ALLOWED: '不允许' }
 const segmentNames = { PRIME_EXCLUSIVE: 'Prime 会员', MOM: 'Amazon Mom', STUDENT: '学生会员' }
-const dateFormatter = new Intl.DateTimeFormat('zh-CN', {
-  timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
-})
-
 const data = ref(null)
 const loading = ref(true)
 const error = ref('')
@@ -146,16 +143,6 @@ const failedMessage = computed(() => {
   return prefix + (data.value.snapshot_at ? '，下方显示上次成功同步的记录。' : '，请在计划任务中查看执行结果。')
 })
 watch([keyword, type, status], () => { page.value = 1 })
-
-function dateTime(value) {
-  if (!value) return '—'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '—' : dateFormatter.format(date)
-}
-
-function marketLabel(code) {
-  return code === 'ATVPDKIKX0DER' ? '美国站' : code
-}
 
 function amount(value, currency) {
   if (value == null) return '—'

@@ -11,11 +11,11 @@
         <el-tooltip content="先调整草稿，再统一保存。预览优先使用本地图片和缓存小图；图片匹配不代表商城已展示。" placement="top"><el-icon class="help-icon" tabindex="0" aria-label="图片编辑说明"><InfoFilled /></el-icon></el-tooltip>
       </div>
       <div class="heading-actions">
-        <el-button v-if="!editing && !result && !unknown && hasEmptySlot" :icon="Plus" @click="openUpload">添加图片</el-button>
+        <el-button v-if="allowUpload && !editing && !result && !unknown && hasEmptySlot" :icon="Plus" @click="openUpload">添加图片</el-button>
         <el-tooltip content="对照Amazon当前返回的目录图片；不代表本次修改已生效，日常改图不需要点击。" placement="top"><el-button text :loading="catalogLoading" @click="toggleCatalog">{{ catalogOpen ? '收起目录图' : '查看Amazon目录图' }}</el-button></el-tooltip>
       </div>
     </header>
-    <div v-if="editing && !locked && (hasEmptySlot || batch)" class="upload-zone" :class="{ over: fileDragOver, disabled: busy }" @dragover.prevent="fileDragOver = true" @dragleave.self="fileDragOver = false" @drop.prevent="dropFiles">
+    <div v-if="allowUpload && editing && !locked && (hasEmptySlot || batch)" class="upload-zone" :class="{ over: fileDragOver, disabled: busy }" @dragover.prevent="fileDragOver = true" @dragleave.self="fileDragOver = false" @drop.prevent="dropFiles">
       <el-icon class="upload-zone-icon"><UploadFilled /></el-icon>
       <div class="upload-zone-copy"><strong>{{ batch ? `正在上传 ${batch.done + 1} / ${batch.total} 张` : '拖入图片，或点击添加' }}</strong><span>JPG / PNG · 每张不超过 10MB · 自动填入空位</span></div>
       <el-button type="primary" plain :icon="Plus" :loading="!!batch" :disabled="busy || !ready || !hasEmptySlot" @click="choose(-1)">添加图片</el-button>
@@ -45,7 +45,7 @@
             <template #placeholder><div class="image-placeholder"><el-icon class="is-loading"><Loading /></el-icon><span>正在加载小图…</span></div></template>
             <template #error><div class="image-placeholder"><el-icon><Picture /></el-icon><span>小图加载失败</span><el-button text type="primary" size="small" @click.stop="previewRetries[card.position] = (previewRetries[card.position] || 0) + 1">重试预览</el-button></div></template>
           </el-image>
-          <button v-else-if="editing && !card.url && !locked && card.editable" type="button" class="empty-slot" :disabled="busy || !ready" :aria-label="`上传${positionLabel(card.position)}`" @click="choose(slotIndex(card))"><el-icon><Plus /></el-icon><strong>{{ isChanged(card.position) ? '已移除，可重新上传' : '添加图片' }}</strong><span>{{ positionLabel(card.position) }}</span></button>
+          <button v-else-if="allowUpload && editing && !card.url && !locked && card.editable" type="button" class="empty-slot" :disabled="busy || !ready" :aria-label="`上传${positionLabel(card.position)}`" @click="choose(slotIndex(card))"><el-icon><Plus /></el-icon><strong>{{ isChanged(card.position) ? '已移除，可重新上传' : '添加图片' }}</strong><span>{{ positionLabel(card.position) }}</span></button>
           <div v-else class="image-placeholder"><el-icon><Picture /></el-icon><span>{{ card.url ? '原图按需查看' : '暂无图片' }}</span></div>
           <span v-if="editing && !locked && isChanged(card.position)" class="draft-badge">{{ card.url ? '未保存' : '待移除' }}</span>
           <el-tooltip v-if="card.url && editing && !locked && slotIndex(card) > 0 && card.editable" content="移除图片（保存后生效）" placement="top"><button type="button" class="icon-action remove-action" :disabled="busy" :aria-label="`移除${positionLabel(card.position)}`" @click="remove(slotIndex(card))"><el-icon><Delete /></el-icon></button></el-tooltip>
@@ -54,7 +54,7 @@
           <el-tooltip v-if="card.url" content="按需打开源图；OSS原图会产生下载流量" placement="top"><a :href="card.url" target="_blank" rel="noopener noreferrer" class="image-source-link" :aria-label="`打开${positionLabel(card.position)}源图`"><el-icon><TopRight /></el-icon></a></el-tooltip>
         </div>
         <div v-if="editing && !locked && card.url" class="image-card-actions">
-          <el-button size="small" :disabled="busy || !card.editable" @click="choose(slotIndex(card))">替换</el-button>
+          <el-button v-if="allowUpload" size="small" :disabled="busy || !card.editable" @click="choose(slotIndex(card))">替换</el-button>
           <el-button v-if="slotIndex(card) > 0" text size="small" :disabled="!canSwap(slotIndex(card), 0)" @click="swap(slotIndex(card), 0)">设为主图</el-button>
           <span v-else class="main-hint">商品首图</span>
         </div>
@@ -67,7 +67,7 @@
         <el-button v-if="uploadErrors[card.position] && files.has(card.position)" text type="danger" size="small" :disabled="busy || locked" @click="retry(slotIndex(card))">重试上传</el-button>
       </article>
     </div>
-    <div v-if="!editing && !imageCount" class="empty-gallery"><el-icon><Picture /></el-icon><span>暂无图片，点击“添加图片”开始</span></div>
+    <div v-if="!editing && !imageCount" class="empty-gallery"><el-icon><Picture /></el-icon><span>暂无图片<span v-if="allowUpload">，点击“添加图片”开始</span></span></div>
     <footer v-if="editing" class="image-toolbar">
       <div class="save-summary"><strong>{{ sending ? '正在提交图片…' : locked ? '本次提交已保留' : changeCount ? `${changeCount} 个位置有调整` : '尚未修改图片' }}</strong><span>{{ locked ? '核对只读取结果，不会重复提交' : '点击保存后才会提交Amazon' }}</span></div>
       <div class="save-actions">
@@ -96,7 +96,7 @@ import { getAmazonListingImages, submitAmazonListingImages, verifyAmazonListingI
 import { uploadListingImage } from '@/services/amazon/listingImageUpload'
 import { listingPreviewUrl } from '@/utils/amazon/listingImages'
 
-const props = defineProps({ shopId: { type: [Number, String], required: true }, sku: { type: String, required: true }, initialImages: { type: Array, default: () => [] } })
+const props = defineProps({ allowUpload: { type: Boolean, default: true }, shopId: { type: [Number, String], required: true }, sku: { type: String, required: true }, initialImages: { type: Array, default: () => [] } })
 const emit = defineEmits(['updated', 'busy'])
 const positions = ['MAIN', ...Array.from({ length: 8 }, (_, i) => `PT${String(i + 1).padStart(2, '0')}`)]
 const editing = ref(false), snapshot = ref(null), cards = ref([]), loading = ref(false), sending = ref(false), verifying = ref(false), catalogLoading = ref(false)
@@ -195,7 +195,7 @@ async function load() {
   } catch (err) { if (!disposed) error.value = err.response?.data?.message || err.message }
   finally { if (!disposed) loading.value = false }
 }
-function choose(index) { if (locked.value || busy.value) return; chosenIndex.value = index; fileInput.value.click() }
+function choose(index) { if (!props.allowUpload || locked.value || busy.value) return; chosenIndex.value = index; fileInput.value.click() }
 async function onSelected(event) { const selected = [...event.target.files]; event.target.value = ''; await addFiles(selected, chosenIndex.value) }
 function startDrag(event, index) {
   if (busy.value || locked.value || !ready.value) { event.preventDefault(); return }
@@ -210,6 +210,7 @@ async function onDrop(event, index) {
   else if (dragIndex.value !== null && index >= 0) { swap(dragIndex.value, index); endDrag() }
 }
 async function addFiles(selected, index) {
+  if (!props.allowUpload) return
   if (locked.value || busy.value || !ready.value || !selected.length) return
   batch.value = { done: 0, total: selected.length }; error.value = ''; emit('busy', true)
   try {
@@ -234,7 +235,7 @@ async function upload(file, index) {
   } catch (err) { if (!disposed) uploadErrors[position] = err.response?.data?.message || err.message || '上传未完成，请核对后手动重试' }
   finally { uploads[position] = false; delete uploadProgress[position]; emit('busy', Object.values(uploads).some(Boolean) || sending.value || !!batch.value) }
 }
-async function retry(index) { const file = files.get(positions[index]); if (file) await upload(file, index) }
+async function retry(index) { if (!props.allowUpload) return; const file = files.get(positions[index]); if (file) await upload(file, index) }
 function canSwap(first, second) {
   if (locked.value || busy.value || !ready.value || first === second || !cards.value[first]?.editable || !cards.value[second]?.editable || !cards.value[first]?.url) return false
   return (first !== 0 && second !== 0) || !!cards.value[second].url
@@ -302,6 +303,7 @@ onMounted(() => {
   try { const saved = JSON.parse(sessionStorage.getItem(storageKey) || 'null'); if (saved) { snapshot.value = saved.snapshot; cards.value = saved.cards; token.value = saved.token || ''; submissionId.value = saved.submissionId || ''; result.value = saved.result; unknown.value = !!saved.unknown } } catch { /* 缓存损坏不影响页面 */ }
 })
 onBeforeUnmount(() => { disposed = true; clearTimeout(timer); tipObserver?.disconnect(); window.removeEventListener('storage', syncEditTipPreference); for (const blob of blobs) URL.revokeObjectURL(blob) })
+defineExpose({ dirty:computed(()=>editing.value && changed.value), busy })
 </script>
 
 <style scoped>

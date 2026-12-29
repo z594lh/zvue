@@ -1,7 +1,7 @@
 <template>
   <section v-loading="loading" class="history">
     <header>
-      <div class="item"><strong :title="name">{{ name || '库存记录' }}</strong><small v-if="name">{{ sku }}</small></div>
+      <div class="item"><strong :title="name">{{ name || '库存记录' }}</strong><small v-if="name">{{ sku }}</small> <slot/></div>
       <div class="dates">
         <el-date-picker v-model="range" type="daterange" size="small" style="max-width:245px" value-format="YYYY-MM-DD"
           :clearable="false" range-separator="至" start-placeholder="起始日期" end-placeholder="结束日期" @change="span=null;load()"/>

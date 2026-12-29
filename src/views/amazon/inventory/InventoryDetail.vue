@@ -3,7 +3,7 @@
     <template #header>
       <div class="identity">
         <img v-if="row.image" :src="listingPreviewUrl(row.image)" alt=""/>
-        <div><strong>{{ row.product_name }}</strong><small>{{ row.sku }} · {{ row.asin }} · FNSKU {{ row.fn_sku }}</small></div>
+        <div><strong>{{ row.product_name }}</strong> <ShopSiteTags v-if="row.shop_name && row.marketplace_id" :row="row"/><small>{{ row.sku }} · {{ row.asin }} · FNSKU {{ row.fn_sku }}</small></div>
       </div>
     </template>
     <section class="inventory-detail">
@@ -57,6 +57,7 @@
   </el-drawer>
 </template>
 <script setup>
+import ShopSiteTags from '@/components/amazon/ShopSiteTags.vue'
 import { ref, watch, computed, onBeforeUnmount } from 'vue'
 import { listingPreviewUrl } from '@/utils/amazon/listingImages'
 import { classification, parts, labels, read, display, fmt, message, bands } from './workspace'

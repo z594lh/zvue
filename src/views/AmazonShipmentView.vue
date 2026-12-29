@@ -9,16 +9,9 @@
         </h1>
       </div>
       <div class="header-actions">
-        <el-tooltip
-          effect="dark"
-          placement="top"
-          content="优先更新最近变动的两个待同步计划，其他计划由定时任务处理。可在列表中单独同步指定计划。"
-        >
-          <el-button type="warning" @click="syncAllData" :loading="syncLoading">
-            <el-icon><RefreshRight /></el-icon>
-            同步最新数据
-          </el-button>
-        </el-tooltip>
+        <div v-if="canSync" title="按店铺更新最近变动的两个待同步计划，其他计划由定时任务处理">
+          <ShopSyncButton :shops="shopList" type="warning" label="同步最新数据" :loading="syncLoading" @sync="syncAllData"/>
+        </div>
         <el-button type="primary" @click="refreshData" :loading="refreshLoading">
           <el-icon><Refresh /></el-icon>
           刷新
@@ -33,22 +26,8 @@
     </el-tabs>
     <div class="filter-bar">
       <div class="filter-group">
-        <el-select
-          v-model="selectedShopId"
-          placeholder="选择店铺"
-          style="width: 180px"
-          @change="handleShopChange"
-        >
-          <el-option
-            v-for="shop in shopList"
-            :key="shop.id"
-            :label="shop.shop_name"
-            :value="shop.id"
-          />
-          <el-option value="__refresh__" label="🔄 刷新店铺列表" />
-        </el-select>
         <el-input v-model.trim="searchForm.keyword" clearable style="width: min(440px, 100%)"
-          :placeholder="mode === 'skus' ? 'SKU / ASIN / 商品中文名' : '计划、货件、参考号、箱号、SKU、ASIN 或中文名'"
+          :placeholder="mode === 'skus' ? '全店搜索 SKU / ASIN / 商品中文名' : '全店搜索计划、货件、参考号、箱号、SKU、ASIN 或中文名'"
           @clear="handleSearch" @keyup.enter="handleSearch">
           <template #prefix><el-icon><Search /></el-icon></template>
         </el-input>
@@ -120,7 +99,8 @@
         <template v-if="mode === 'plans'">
           <el-table-column label="入库计划" min-width="275">
             <template #default="{ row }">
-              <el-button link type="primary" class="plan-link" @click="planDrawer.open(selectedShopId, row.inbound_plan_id)">{{ row.name || '查看入库计划' }}</el-button>
+              <el-button link type="primary" class="plan-link" @click="planDrawer.open(row.shop_id, row.inbound_plan_id)">{{ row.name || '查看入库计划' }}</el-button>
+              <div><ShopSiteTags :row="row"/></div>
               <div class="minor">{{ row.inbound_plan_id }}
                 <el-icon @click="copyText(row.inbound_plan_id)"><DocumentCopy /></el-icon>
               </div>
@@ -134,7 +114,7 @@
               <div v-for="item in row.skus.slice(0, 3)" :key="item.sku" class="plan-product">
                 <span>{{ item.name_cn || item.asin || '—' }}</span><code>{{ item.sku }}</code>
               </div>
-              <el-button v-if="row.skus.length > 3" link type="primary" @click="planDrawer.open(selectedShopId, row.inbound_plan_id)">查看全部 {{ row.skus.length }} 个 SKU</el-button>
+              <el-button v-if="row.skus.length > 3" link type="primary" @click="planDrawer.open(row.shop_id, row.inbound_plan_id)">查看全部 {{ row.skus.length }} 个 SKU</el-button>
               <span v-if="!row.skus.length" class="minor">暂无商品明细</span>
             </template>
           </el-table-column>
@@ -143,7 +123,7 @@
           </el-table-column>
           <el-table-column label="货件数" width="84" align="center">
             <template #default="{ row }">
-              <el-button type="primary" link @click="planDrawer.open(selectedShopId, row.inbound_plan_id)">{{ row.shipment_count }} ›</el-button>
+              <el-button type="primary" link @click="planDrawer.open(row.shop_id, row.inbound_plan_id)">{{ row.shipment_count }} ›</el-button>
             </template>
           </el-table-column>
           <el-table-column label="创建时间 / 同步" width="186">
@@ -153,32 +133,33 @@
           </el-table-column>
           <el-table-column label="操作" width="155" fixed="right" align="center">
             <template #default="{ row }">
-              <el-button type="primary" link @click="planDrawer.open(selectedShopId, row.inbound_plan_id)">查看明细</el-button>
-              <el-button link :loading="syncingPlanId === row.inbound_plan_id" @click="syncInboundPlanById(row.inbound_plan_id)">同步</el-button>
+              <el-button type="primary" link @click="planDrawer.open(row.shop_id, row.inbound_plan_id)">查看明细</el-button>
+              <el-button v-if="canSync" link :loading="syncingPlanId === planKey(row)" @click="syncInboundPlanById(row)">同步</el-button>
             </template>
           </el-table-column>
         </template>
         <template v-else>
         <el-table-column v-if="mode === 'skus'" label="商品 / SKU / ASIN" min-width="232" fixed="left">
-          <template #default="{ row }"><strong>{{ row.name_cn || '—' }}</strong><div class="minor">{{ row.sku }} · {{ row.asin }}</div></template>
+          <template #default="{ row }"><strong>{{ row.name_cn || '—' }}</strong><div><ShopSiteTags :row="row"/></div><div class="minor">{{ row.sku }} · {{ row.asin }}</div></template>
         </el-table-column>
         <el-table-column v-if="mode === 'skus'" label="分配 / 装箱" width="106" align="center">
           <template #default="{ row }">{{ row.sku_allocated ?? '—' }} / {{ row.sku_packed ?? '—' }}</template>
         </el-table-column>
-        <el-table-column prop="inbound_plan_id" label="入库计划ID" width="220">
+        <el-table-column prop="inbound_plan_id" label="入库计划ID" width="224" :fixed="mode === 'shipments' ? 'left' : false">
           <template #default="scope">
+            <ShopSiteTags v-if="mode === 'shipments'" :row="scope.row"/>
             <div style="display:flex;align-items:center;gap:4px;">
               <el-tooltip :content="scope.row.inbound_plan_id" placement="top" :disabled="!scope.row.inbound_plan_id || scope.row.inbound_plan_id.length <= 24">
-                <el-button link type="primary" class="id-link" @click="planDrawer.open(selectedShopId, scope.row.inbound_plan_id)">{{ scope.row.inbound_plan_id }}</el-button>
+                <el-button link type="primary" class="id-link" @click="planDrawer.open(scope.row.shop_id, scope.row.inbound_plan_id)">{{ scope.row.inbound_plan_id }}</el-button>
               </el-tooltip>
               <el-tooltip content="复制" placement="top">
                 <el-icon style="cursor:pointer;color:#909399;flex-shrink:0;" @click="copyText(scope.row.inbound_plan_id)"><DocumentCopy /></el-icon>
               </el-tooltip>
-              <el-tooltip content="同步该入库计划" placement="top">
+              <el-tooltip v-if="canSync" content="同步该入库计划" placement="top">
                 <el-icon
                   style="cursor:pointer;color:#409eff;flex-shrink:0;"
-                  :class="{ 'plan-sync-loading': syncingPlanId === scope.row.inbound_plan_id }"
-                  @click="syncInboundPlanById(scope.row.inbound_plan_id)"
+                  :class="{ 'plan-sync-loading': syncingPlanId === planKey(scope.row) }"
+                  @click="syncInboundPlanById(scope.row)"
                 >
                   <RefreshRight />
                 </el-icon>
@@ -295,7 +276,8 @@
       <template #header>
         <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
           <span>{{ `货件详情 - ${currentShipment?.shipment_id}` }}</span>
-          <el-button type="warning" size="small" :loading="detailSyncLoading" @click="syncDetail">
+          <ShopSiteTags v-if="currentShipment" :row="currentShipment"/>
+          <el-button v-if="canSync" type="warning" size="small" :loading="detailSyncLoading" @click="syncDetail">
             <el-icon><RefreshRight /></el-icon> 同步详情
           </el-button>
         </div>
@@ -418,7 +400,8 @@
     >
       <div v-loading="boxesLoading">
         <div class="boxes-dialog-header">
-          <el-button type="warning" size="small" :loading="boxesSyncLoading" @click="syncInboundPlanBoxes">
+          <ShopSiteTags v-if="selectedBoxesShipment" :row="selectedBoxesShipment"/>
+          <el-button v-if="canSync" type="warning" size="small" :loading="boxesSyncLoading" @click="syncInboundPlanBoxes">
             <el-icon><RefreshRight /></el-icon>
             同步最新数据
           </el-button>
@@ -516,6 +499,7 @@
       :destroy-on-close="true"
       align-center
     >
+      <ShopSiteTags v-if="invoiceExportShipment" :row="invoiceExportShipment" style="margin-bottom:14px"/>
       <el-form label-width="80px">
         <el-form-item label="货代" required>
           <el-select
@@ -542,7 +526,10 @@
 </template>
 
 <script>
-import { ref, reactive, onMounted, computed } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount, computed } from 'vue'
+import ShopSiteTags from '@/components/amazon/ShopSiteTags.vue'
+import ShopSyncButton from '@/components/amazon/ShopSyncButton.vue'
+import { hasPermission } from '@/composables/usePermission'
 import InboundPlanDrawer from '@/components/inbound/InboundPlanDrawer.vue'
 import { useListQuerySync } from '@/composables/useListQuerySync.js'
 import { ElMessage } from 'element-plus'
@@ -566,7 +553,7 @@ import { useShopCache } from '@/composables/useShopCache'
 export default {
   name: 'AmazonShipmentView',
   components: {
-    InboundPlanDrawer,
+    InboundPlanDrawer, ShopSiteTags, ShopSyncButton,
     Search,
     Refresh,
     RefreshRight,
@@ -591,8 +578,13 @@ export default {
     const warehouses = ref([])
     const logisticsProviders = ref([])
 
-    const { shopList, fetchShopList, refreshShopList, getShopName, defaultShopId } = useShopCache()
-    const selectedShopId = ref(null)
+    const { shopList, fetchShopList } = useShopCache()
+    const canSync = ref(false)
+    const syncAccess = () => {
+      canSync.value = hasPermission('amazon_inbound_plans:sync')
+      if (canSync.value) fetchShopList()
+    }
+    const planKey = row => JSON.stringify([row.shop_id, row.inbound_plan_id])
 
     // 搜索表单
     const searchForm = reactive({
@@ -647,11 +639,8 @@ export default {
 
     // 获取仓库列表
     const fetchWarehouses = async () => {
-      if (!selectedShopId.value) return
       try {
-        const shop = selectedShopId.value
-        const response = await getWarehouseOptions(shop)
-        if (shop !== selectedShopId.value) return
+        const response = await getWarehouseOptions('all')
         if (response.data.status === 'success') {
           warehouses.value = response.data.data || []
         }
@@ -673,18 +662,13 @@ export default {
 
     // 获取货件列表
     const fetchShipments = async () => {
-      if (!selectedShopId.value) {
-        ElMessage.warning('请选择店铺')
-        return
-      }
-
       const ticket = ++requestId
       syncQuery()
       loading.value = true
       try {
         const params = {
           keyword: searchForm.keyword,
-          shop_id: selectedShopId.value,
+          shop_id: 'all',
           page: pagination.page,
           page_size: pagination.page_size
         }
@@ -768,42 +752,19 @@ export default {
     // 刷新数据
     const refreshData = async () => {
       refreshLoading.value = true
-      await fetchShipments()
+      await Promise.all([fetchShipments(), fetchWarehouses(), canSync.value && fetchShopList(true)])
       refreshLoading.value = false
     }
 
-    // 切换店铺
-    const handleShopChange = async (val) => {
-      ++requestId
-      shipments.value = []
-      warehouses.value = []
-      searchForm.destination_warehouse_id = ''
-      if (val === '__refresh__') {
-        await refreshShopList()
-        selectedShopId.value = defaultShopId()
-        pagination.page = 1
-        fetchWarehouses()
-        fetchShipments()
-        return
-      }
-      pagination.page = 1
-      fetchWarehouses()
-      fetchShipments()
-    }
-
-    // 同步最新货件
-    const syncAllData = async () => {
-      if (!selectedShopId.value) {
-        ElMessage.warning('请选择店铺')
-        return
-      }
-
+    // 列表始终跨店，人工同步每次只针对所选店铺。
+    const syncAllData = async (shopId) => {
+      if (!shopList.value.some(s => s.id === shopId) || syncLoading.value || syncingPlanId.value) return
       syncLoading.value = true
       try {
-        const response = await syncInboundShipments({ shop_id: selectedShopId.value })
+        const response = await syncInboundShipments({ shop_id: shopId })
         if (response.data.status === 'success') {
           ElMessage.success(response.data.message || '同步完成')
-          await fetchShipments()
+          await Promise.all([fetchShipments(), fetchWarehouses()])
         } else {
           ElMessage.error(response.data.message || '同步失败')
         }
@@ -817,23 +778,20 @@ export default {
     }
 
     // 同步单个入库计划
-    const syncInboundPlanById = async (planId) => {
-      if (!selectedShopId.value) {
-        ElMessage.warning('请选择店铺')
-        return
-      }
+    const syncInboundPlanById = async (row) => {
+      const planId = row.inbound_plan_id
       if (!planId) {
         ElMessage.warning('缺少入库计划ID')
         return
       }
       if (syncingPlanId.value || syncLoading.value) return
 
-      syncingPlanId.value = planId
+      syncingPlanId.value = planKey(row)
       try {
-        const response = await syncInboundPlan(planId, { shop_id: selectedShopId.value })
+        const response = await syncInboundPlan(planId, { shop_id: row.shop_id })
         if (response.data.status === 'success') {
           ElMessage.success(response.data.message || '同步完成')
-          await fetchShipments()
+          await Promise.all([fetchShipments(), fetchWarehouses()])
         } else {
           ElMessage.error(response.data.message || '同步失败')
         }
@@ -859,44 +817,43 @@ export default {
       fetchShipments()
     }
 
-    // 查看货件详情
+    // 同号货件也可能属于不同店铺，仅展示最后一次打开的请求。
+    let detailRequestId = 0
     const viewShipmentDetail = async (shipment) => {
-      if (!selectedShopId.value) {
-        ElMessage.warning('请选择店铺')
-        return
-      }
-
+      const ticket = ++detailRequestId
       currentShipment.value = shipment
       detailDialogVisible.value = true
       detailLoading.value = true
       shipmentDetailData.value = null
 
       try {
-        const response = await getInboundShipmentDetail(shipment.shipment_id, selectedShopId.value)
-        if (currentShipment.value?.shipment_id !== shipment.shipment_id) return
+        const response = await getInboundShipmentDetail(shipment.shipment_id, shipment.shop_id)
+        if (ticket !== detailRequestId) return
         if (response.data.status === 'success') {
           shipmentDetailData.value = response.data.data || null
         } else {
           ElMessage.error(response.data.message || '获取货件详情失败')
         }
       } catch (error) {
+        if (ticket !== detailRequestId) return
         console.error('获取货件详情失败:', error)
         ElMessage.error('获取货件详情失败: ' + (error.response?.data?.message || error.message))
       } finally {
-        detailLoading.value = false
+        if (ticket === detailRequestId) detailLoading.value = false
       }
     }
 
     // 同步单个货件详情
     const syncDetail = async () => {
-      if (!currentShipment.value || !selectedShopId.value) return
+      const shipment = currentShipment.value
+      if (!shipment?.shop_id) return
       detailSyncLoading.value = true
       try {
-        const response = await syncInboundShipmentDetail(currentShipment.value.shipment_id, selectedShopId.value)
+        const response = await syncInboundShipmentDetail(shipment.shipment_id, shipment.shop_id)
         if (response.data.status === 'success') {
           ElMessage.success('同步成功')
-          await Promise.all([fetchShipments(), planDrawer.value.refresh(selectedShopId.value)])
-          await viewShipmentDetail(currentShipment.value)
+          await Promise.all([fetchShipments(), planDrawer.value.refresh(shipment.shop_id)])
+          if (detailDialogVisible.value && currentShipment.value === shipment) await viewShipmentDetail(shipment)
         } else {
           ElMessage.error(response.data.message || '同步失败')
         }
@@ -924,27 +881,23 @@ export default {
     let boxRequestId = 0
     const loadShipmentBoxes = async () => {
       const ticket = ++boxRequestId
-      if (!selectedBoxesShipment.value) return
-      if (!selectedShopId.value) {
-        ElMessage.warning('请选择店铺')
-        return
-      }
-
+      const shipment = selectedBoxesShipment.value
+      if (!shipment?.shop_id) return
       boxesLoading.value = true
       try {
         const response = await getAmazonInboundPlanBoxes(
-          selectedBoxesShipment.value.shipment_confirmation_id,
-          selectedShopId.value,
+          shipment.shipment_confirmation_id,
+          shipment.shop_id,
           {
-            internal_shipment_id: selectedBoxesShipment.value.shipment_id,
+            internal_shipment_id: shipment.shipment_id,
             page: boxesPagination.page,
             page_size: boxesPagination.page_size
           }
         )
 
+        if (ticket !== boxRequestId) return
         if (response.data.status === 'success') {
           const data = response.data.data || {}
-          if (ticket !== boxRequestId) return
           shipmentBoxes.value = data.list || []
           boxesPagination.total = data.total || 0
           boxesPagination.page = data.page || 1
@@ -955,6 +908,7 @@ export default {
           ElMessage.error(response.data.message || '获取箱子列表失败')
         }
       } catch (error) {
+        if (ticket !== boxRequestId) return
         console.error('获取箱子列表失败:', error)
         ElMessage.error('获取箱子列表失败: ' + (error.response?.data?.message || error.message))
         shipmentBoxes.value = []
@@ -980,22 +934,19 @@ export default {
     // 同步入库计划箱子数据
     const boxesSyncLoading = ref(false)
     const syncInboundPlanBoxes = async () => {
-      if (!selectedShopId.value) {
-        ElMessage.warning('请选择店铺')
-        return
-      }
-      const planId = selectedBoxesShipment.value?.inbound_plan_id
+      const shipment = selectedBoxesShipment.value
+      const planId = shipment?.inbound_plan_id
       if (!planId) {
         ElMessage.error('未获取到入库计划ID，无法同步')
         return
       }
       boxesSyncLoading.value = true
       try {
-        const response = await syncAmazonInboundPlanBoxes(planId, { shop_id: selectedShopId.value })
+        const response = await syncAmazonInboundPlanBoxes(planId, { shop_id: shipment.shop_id })
         if (response.data.status === 'success') {
           ElMessage.success(response.data.message || '箱子数据同步完成')
-          await Promise.all([fetchShipments(), planDrawer.value.refresh(selectedShopId.value)])
-          await loadShipmentBoxes()
+          await Promise.all([fetchShipments(), planDrawer.value.refresh(shipment.shop_id)])
+          if (boxesDialogVisible.value && selectedBoxesShipment.value === shipment) await loadShipmentBoxes()
         } else {
           ElMessage.error(response.data.message || '箱子数据同步失败')
         }
@@ -1021,13 +972,13 @@ export default {
 
     // 打印箱唛标签
     const printShipmentLabels = async (shipment, boxId = null) => {
-      if (!selectedShopId.value) {
-        ElMessage.warning('请选择店铺')
+      if (!shipment?.shop_id) {
+        ElMessage.warning('未找到货件所属店铺')
         return
       }
       labelsLoading.value = true
       try {
-        const response = await getAmazonShipmentLabels(shipment.shipment_confirmation_id, selectedShopId.value, 'PackageLabel_Thermal_NonPCP', 2, boxId)
+        const response = await getAmazonShipmentLabels(shipment.shipment_confirmation_id, shipment.shop_id, 'PackageLabel_Thermal_NonPCP', 2, boxId)
         const downloadUrl = response.data?.data?.payload?.DownloadURL
         if (!downloadUrl) {
           ElMessage.error('未获取到箱唛下载链接')
@@ -1050,8 +1001,8 @@ export default {
     const invoiceExportLoading = ref(false)
 
     const exportInvoice = (shipment) => {
-      if (!selectedShopId.value) {
-        ElMessage.warning('请选择店铺')
+      if (!shipment?.shop_id) {
+        ElMessage.warning('未找到货件所属店铺')
         return
       }
       invoiceExportShipment.value = shipment
@@ -1069,7 +1020,7 @@ export default {
       invoiceDialogVisible.value = false
       invoiceExportLoading.value = true
       try {
-        const response = await exportAmazonShipmentInvoice(shipment.shipment_confirmation_id, selectedShopId.value, invoiceExportProviderId.value)
+        const response = await exportAmazonShipmentInvoice(shipment.shipment_confirmation_id, shipment.shop_id, invoiceExportProviderId.value)
         const blob = new Blob([response.data], {
           type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
         })
@@ -1192,17 +1143,16 @@ export default {
 
     watchQuery(() => fetchShipments())
 
-    onMounted(async () => {
-      await fetchShopList()
+    onMounted(() => {
+      syncAccess()
+      window.addEventListener('erp-auth-change', syncAccess)
       fetchLogisticsProviders()
-      if (shopList.value.length > 0) {
-        selectedShopId.value = defaultShopId()
-      }
       initFromQuery()
       if (searchForm.inbound_plan_id || searchForm.shipment_confirmation_id || searchForm.shipment_name || searchForm.amazon_reference_id) mode.value = 'shipments'
       fetchWarehouses()
       fetchShipments()
     })
+    onBeforeUnmount(() => window.removeEventListener('erp-auth-change', syncAccess))
 
     return {
       mode, changeMode, planDrawer,
@@ -1225,7 +1175,7 @@ export default {
       refreshLoading,
       labelsLoading,
       shopList,
-      selectedShopId,
+      canSync, planKey, invoiceExportShipment,
       logisticsProviders,
       fetchShipments,
       handleSearch,
@@ -1235,7 +1185,6 @@ export default {
       syncInboundPlanById,
       handlePageChange,
       handleSizeChange,
-      handleShopChange,
       viewShipmentDetail,
       syncDetail,
       viewShipmentBoxes,
@@ -1248,7 +1197,6 @@ export default {
       formatDate,
       getStatusType,
       getStatusText,
-      getShopName,
       copyText,
       parsedDestinationAddress,
       parsedSourceAddress,

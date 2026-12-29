@@ -2,15 +2,17 @@
   <main class="inventory">
     <header>
       <div class="title"><h1>库存管理</h1>
-        <el-select v-model="shop" style="width:168px" placeholder="选择店铺" @change="switchShop">
-          <el-option v-for="s in shopList" :key="s.id" :value="s.id" :label="s.shop_name"/>
-        </el-select>
-        <span class="muted" v-if="data.full_at">全量同步 {{ utc(data.full_at) }} 北京时间</span>
-        <span class="muted" v-else-if="data.viewer">尚无新版全量记录</span>
+        <span class="muted" v-if="shops.length===1">{{ syncTime(shops[0]) }}</span>
+        <el-popover v-else-if="shops.length" placement="bottom-start" :width="390">
+          <template #reference><el-button link>共 {{ shops.length }} 家店铺 · 同步状态</el-button></template>
+          <div class="sync-times">
+            <div v-for="s in shops" :key="s.id"><ShopSiteTags :row="s"/><small>{{ syncTime(s) }}</small></div>
+          </div>
+        </el-popover>
       </div>
       <div class="tools">
         <el-button :icon="Refresh" :loading="loading" @click="load">刷新</el-button>
-        <el-button v-if="can.sync" type="primary" :disabled="!shop" :loading="syncing" :icon="RefreshRight" @click="sync">同步库存</el-button>
+        <ShopSyncButton v-if="can.sync" :shops="shops" :loading="syncing" label="同步库存" @sync="sync"/>
       </div>
     </header>
     <el-alert v-if="error" type="error" :closable="false" :title="error"/>
@@ -27,7 +29,7 @@
         <span class="muted" v-if="!timeline">来源 · Amazon FBA 库存汇总 · 平台总量按原值显示，调查中单独列示，不重复相加</span>
       </nav>
       <div class="search">
-        <el-input v-model="word" placeholder="搜索商品名称、SKU、ASIN、FNSKU" clearable :prefix-icon="Search" style="width:330px" @clear="search" @keyup.enter="search"/>
+        <el-input v-model="word" placeholder="全店搜索商品名称、SKU、ASIN、FNSKU" clearable :prefix-icon="Search" style="width:330px" @clear="search" @keyup.enter="search"/>
         <el-select v-if="!timeline" v-model="q.owner" style="width:142px" placeholder="全部负责人" clearable @change="first">
           <el-option v-for="(name,id) in data.owners" :key="id" :label="name" :value="id"/>
         </el-select>
@@ -59,28 +61,30 @@
             </el-pagination>
           </div>
           <div class="sku-list" ref="skuList">
-            <button v-for="r in data.list" :key="r.sku" :class="{selected:historySku===r.sku}" :title="r.product_name" @click="historySku=r.sku">
-              <span>{{r.product_name}}</span><small>{{r.sku}} · {{r.asin}}</small>
+            <button v-for="r in data.list" :key="rowKey(r)" :class="{selected:historyKey===rowKey(r)}" :title="r.product_name" @click="historyKey=rowKey(r)">
+              <span>{{r.product_name}}</span><ShopSiteTags :row="r"/><small>{{r.sku}} · {{r.asin}}</small>
               <small v-if="r.catalog_state==='exception'" class="danger">异常库存</small>
             </button>
           </div>
         </aside>
         <div class="trend" v-if="historyRow">
           <el-alert v-if="historyRow.listing_issue" :title="classification(historyRow)" :closable="false" :type="historyRow.catalog_state==='history'?'info':'warning'"/>
-          <InventoryHistory :shop="shop" :sku="historySku" :zone="data.zone" :name="historyRow.product_name" :revision="revision"/>
+          <InventoryHistory :shop="historyRow.shop_id" :sku="historyRow.sku" :zone="historyRow.zone" :name="historyRow.product_name" :revision="revision">
+            <ShopSiteTags :row="historyRow"/>
+          </InventoryHistory>
         </div>
         <el-empty v-else description="没有符合条件的商品"/>
       </div>
-      <el-table v-else ref="table" v-loading="loading" :data="data.list||[]" row-key="sku" :height="tableHeight" empty-text="没有符合条件的商品" @sort-change="sort">
-        <el-table-column label="商品信息" fixed min-width="288">
+      <el-table v-else ref="table" v-loading="loading" :data="data.list||[]" :row-key="rowKey" :height="tableHeight" empty-text="没有符合条件的商品" @sort-change="sort">
+        <el-table-column label="商品信息" fixed min-width="350">
           <template #default="{row:r}">
             <div class="product">
               <button class="thumb" @click="open(r)"><img v-if="r.image" loading="lazy" :src="listingPreviewUrl(r.image)" alt="商品详情"/><el-icon v-else><Box/></el-icon></button>
               <div class="identity">
-                <button class="name" :title="r.product_name" @click="open(r)">{{r.product_name}}</button>
+                <div class="product-heading"><button class="name" :title="r.product_name" @click="open(r)">{{r.product_name}}</button><ShopSiteTags :row="r"/></div>
                 <div class="codes">
                   <span v-if="r.missing_since" class="state missing">待核对</span>
-                  <span v-if="r.listing_issue" :class="['state',r.catalog_state]" :title="classification(r)">{{status[r.catalog_state]}}</span><router-link v-if="can.listing && !r.listing_issue" :to="{path:'/amazon-listings',query:{sku:r.sku,shop_id:shop}}">{{r.sku}}</router-link><span v-else>{{r.sku}}</span>
+                  <span v-if="r.listing_issue" :class="['state',r.catalog_state]" :title="classification(r)">{{status[r.catalog_state]}}</span><router-link v-if="can.listing && !r.listing_issue" :to="{path:'/amazon-listings',query:{sku:r.sku,shop_id:r.shop_id}}">{{r.sku}}</router-link><span v-else>{{r.sku}}</span>
                   <a v-if="!r.listing_issue && domains[r.marketplace_id]" :href="'https://www.amazon.'+domains[r.marketplace_id]+'/dp/'+encodeURIComponent(r.asin)" target="_blank" rel="noopener noreferrer">{{r.asin}}</a><span v-else>{{r.asin}}</span>
                 </div>
               </div>
@@ -101,34 +105,35 @@
           </template>
         </el-table-column>
       </el-table>
-      <footer v-if="!timeline"><span class="muted">共 {{data.total || 0}} 个 SKU</span>
+      <footer v-if="!timeline"><span class="muted">共 {{data.total || 0}} 条库存记录</span>
         <el-pagination v-model:current-page="q.page" v-model:page-size="q.page_size" :page-sizes="[10,20,50,100]" :total="data.total||0" layout="sizes, prev, pager, next, jumper" @change="load"/>
       </footer>
     </div>
-    <InventoryDetail v-if="detail" :row="detail.row" :initial="detail.part" :shop="shop" :zone="data.zone" :inbound="can.inbound" @close="detail=null"/>
+    <InventoryDetail v-if="detail" :row="detail.row" :initial="detail.part" :key="rowKey(detail.row)" :shop="detail.row.shop_id" :zone="detail.row.zone" :inbound="can.inbound" @close="detail=null"/>
   </main>
 </template>
 <script setup>
 import { nextTick, ref, reactive, computed, onMounted, onBeforeUnmount, onDeactivated, onActivated, defineAsyncComponent } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Box, Refresh, RefreshRight, Search, Operation, Van, Lock, Warning, Clock, Files } from '@element-plus/icons-vue'
+import { Box, Refresh, Search, Operation, Van, Lock, Warning, Clock, Files } from '@element-plus/icons-vue'
 import { syncAmazonInventory } from '@/services/api'
 import { hasPermission } from '@/composables/usePermission'
-import { useShopCache } from '@/composables/useShopCache'
+import ShopSiteTags from '@/components/amazon/ShopSiteTags.vue'
+import ShopSyncButton from '@/components/amazon/ShopSyncButton.vue'
 import { listingPreviewUrl } from '@/utils/amazon/listingImages'
 import { read, message, status, historyGroups, classification, tabs, fmt, labels, defaults, tips, domains, display } from './amazon/inventory/workspace'
 const InventoryHistory=defineAsyncComponent(()=>import('./amazon/inventory/InventoryHistory.vue'))
-const historySku=ref('')
+const historyKey=ref('')
 const InventoryDetail=defineAsyncComponent(()=>import('./amazon/inventory/InventoryDetail.vue'))
-const {shopList,fetchShopList,defaultShopId}=useShopCache()
+const rowKey=r=>JSON.stringify([r.shop_id,r.marketplace_id,r.sku])
 const route=useRoute()
-const can=reactive({}),shop=ref(null),word=ref(''),data=ref({}),loading=ref(false),syncing=ref(false),error=ref('')
+const can=reactive({}),word=ref(''),data=ref({}),loading=ref(false),syncing=ref(false),error=ref('')
 const q=reactive({view:'overview',keyword:'',owner:'',status:'all',filter:'',page:1,page_size:20,sort:'',direction:''})
 const detail=ref(null),table=ref(),selected=ref([])
 const skuList=ref(), revision=ref(0)
 const timeline=computed(()=>q.view==='history')
-const historyRow=computed(()=>data.value.list?.find(r=>r.sku===historySku.value))
+const historyRow=computed(()=>data.value.list?.find(r=>rowKey(r)===historyKey.value))
 function changePage(page){
   if(!timeline.value || loading.value || page===q.page)return
   q.page=page;load()
@@ -157,11 +162,19 @@ const cards=computed(()=>[
   ['unfulfillable_total',Warning,'不可售'],['researching_total',Clock,'调查中']
 ].map(([key,icon,name])=>({key,icon,name,value:fmt(data.value.totals?.[key]),unit:'件'})))
 const activeCard=computed(()=>q.status==='all'?q.filter:q.status)
+const shops=computed(()=>(data.value.shops||[]).map(s=>({...s,id:s.shop_id})))
+const syncTime=s=>s.full_at?'全量同步 '+utc(s.full_at)+' 北京时间':'暂无全量同步记录'
 const notice=computed(()=>{
   const d=data.value, notes=[]
-  if(d.latest?.status==='failed')notes.push('最近同步失败，保留上次数据。'+d.latest.error_message)
-  if(d.latest?.status==='running')notes.push('同步批次尚未结束，当前展示上次数据')
-  if(d.full_at && Date.now()-Date.parse(d.full_at+'Z')>3*3600000)notes.push('全量库存超过 3 小时未更新')
+  if(d.skipped?.length)notes.push('店铺配置异常，未计入：'+d.skipped.join('、'))
+  else if(d.viewer&&!shops.value.length)notes.push('暂无启用店铺')
+  for(const s of shops.value){
+    const prefix=s.shop_name+' · '
+    if(s.status==='failed')notes.push(prefix+'最近同步失败，保留上次数据。'+(s.error_message||''))
+    else if(s.status==='running')notes.push(prefix+'同步中，当前展示上次数据')
+    else if(s.full_at && Date.now()-Date.parse(s.full_at+'Z')>3*3600000)notes.push(prefix+'全量库存超过 3 小时未更新')
+    else if(!s.full_at && shops.value.length>1)notes.push(prefix+'暂无全量同步记录')
+  }
   if(d.counts?.missing)notes.push(d.counts.missing+' 个 SKU 本轮未返回，保留上次记录，未计入顶部汇总')
   return notes.join(' · ')
 })
@@ -179,14 +192,13 @@ function open(row,part='stock'){detail.value={row,part}}
 let sequence=0,ready=false,lastQuery=''
 async function load(){
   const id=++sequence
-  if(!shop.value){loading.value=false;error.value='请先选择可用店铺';return}
   loading.value=true;error.value=''
   try{
-    const response=await read({...q,page_size:timeline.value?10:q.page_size,shop_id:shop.value})
+    const response=await read({...q,page_size:timeline.value?10:q.page_size,shop_id:'all'})
     if(id!==sequence)return
     if(!response.list.length&&response.total>0&&q.page>1){q.page=1;return load()}
     data.value=response
-    if(!response.list.some(r=>r.sku===historySku.value)) historySku.value=response.list[0]?.sku||''
+    if(!response.list.some(r=>rowKey(r)===historyKey.value)) historyKey.value=response.list.length?rowKey(response.list[0]):''
     if(timeline.value){
       revision.value++
       nextTick(()=>skuList.value?.scrollTo(0,0))
@@ -202,13 +214,12 @@ function clearSort(){q.sort='';q.direction='';table.value?.clearSort()}
 function first(){q.page=1;load()}
 function search(){q.keyword=word.value.trim();first()}
 function reset(){word.value='';Object.assign(q,{owner:'',filter:'',status:'all',keyword:''});clearSort();first()}
-function switchShop(){historySku.value='';data.value={};detail.value=null;reset()}
 function setStatus(s){q.status=s;if(s==='history')q.filter='';first()}
 function changeView(v){
   if(q.view===v)return
   if(timeline.value || v==='history'){
     if(!historyGroups[q.status])q.status='all'
-    q.owner='';data.value={};historySku.value=''
+    q.owner='';data.value={};historyKey.value=''
   }
   q.view=v;q.filter='';clearSort();preferences();first()
 }
@@ -219,17 +230,15 @@ function pickCard(k){
   if(!active)q.filter=k
   first()
 }
-async function sync(){
-  const sid=shop.value
+async function sync(sid){
+  if(syncing.value||!shops.value.some(s=>s.id===sid))return
   syncing.value=true
   try{
     const {data:{data:result}}=await syncAmazonInventory({shop_id:sid})
-    if(shop.value===sid){
-      if(result.missing_count) ElMessage.warning(result.missing_count+' 个 SKU 本次未返回，请核对')
-      else ElMessage.success('已同步 '+result.synced_count+' 个 SKU')
-    }
+    if(result.missing_count) ElMessage.warning(result.missing_count+' 个 SKU 本次未返回，请核对')
+    else ElMessage.success('已同步 '+result.synced_count+' 个 SKU')
   }catch(e){ElMessage.error(message(e))}
-  finally{syncing.value=false;if(shop.value===sid)load()}
+  finally{syncing.value=false;load()}
 }
 function access(){
   can.sync=hasPermission('amazon_inventory:sync')
@@ -239,15 +248,14 @@ function access(){
 function auth(){access();detail.value=null;data.value={};load()}
 function fromQuery(){
   lastQuery=JSON.stringify(route.query)
-  data.value={};detail.value=null;historySku.value='';clearSort()
-  shop.value=shopList.value.find(s=>s.id===Number(route.query.shop_id))?.id||defaultShopId()
+  data.value={};detail.value=null;historyKey.value='';clearSort()
   word.value=String(route.query.seller_sku||route.query.asin||'')
   q.keyword=word.value;q.status='all';q.filter='';q.owner=''
   first()
 }
-onMounted(async()=>{
+onMounted(()=>{
   access();window.addEventListener('erp-auth-change',auth)
-  await fetchShopList();ready=true;fromQuery()
+  ready=true;fromQuery()
 })
 onActivated(()=>{if(ready&&JSON.stringify(route.query)!==lastQuery)fromQuery()})
 onDeactivated(()=>{detail.value=null})

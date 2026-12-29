@@ -3,6 +3,7 @@
     <template #header>
       <div class="plan-heading">
         <strong>{{ plan?.name || '入库计划' }}</strong>
+        <ShopSiteTags v-if="plan" :row="plan"/>
         <span>{{ planId }}</span>
       </div>
     </template>
@@ -65,6 +66,7 @@
 
 <script setup>
 import { ref } from 'vue'
+import ShopSiteTags from '@/components/amazon/ShopSiteTags.vue'
 import { ElMessage } from 'element-plus'
 import { getInboundPlanDetail } from '@/services/api'
 
@@ -79,11 +81,12 @@ const quantities = [
   { key: 'allocated_quantity', title: '分配件数' },
   { key: 'packed_quantity', title: '装箱件数' }
 ]
-let sequence = 0
+let sequence = 0, currentShop
 async function open(shop, id) {
   const request = ++sequence
   visible.value = true
   loading.value = true
+  currentShop = shop
   planId.value = id
   plan.value = null
   try {
@@ -99,15 +102,15 @@ async function open(shop, id) {
   }
 }
 function refresh(shop) {
-  if (visible.value) return open(shop, planId.value)
+  if (visible.value && currentShop === shop) return open(shop, planId.value)
 }
 defineExpose({ open, refresh })
 </script>
 
 <style scoped>
 .plan-heading strong { font-size: 18px; color: #1b3559; }
-.plan-heading span, small, p { color: #697f99; font-size: 13px; font-weight: normal; }
-.plan-heading span, td small { display: block; margin-top: 5px; }
+.plan-heading > span:not(.shop-site), small, p { color: #697f99; font-size: 13px; font-weight: normal; }
+.plan-heading > span:not(.shop-site), td small { display: block; margin-top: 5px; }
 .plan-content { min-height: 200px; }
 h3 { margin: 22px 0 12px; color: #233f63; font-size: 16px; }
 h3 small { margin-left: 10px; }

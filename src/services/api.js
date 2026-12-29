@@ -1071,7 +1071,7 @@ export const getAmazonListings = (params = {}) => {
  * @param {number} shop_id 店铺ID（必填）
  */
 export const getAmazonListing = (sku, shop_id) => {
-  return api.get(`/amazon/listings/${sku}`, { params: { shop_id } });
+  return api.get(`/amazon/listings/${encodeURIComponent(sku)}`, { params: { shop_id } });
 };
 
 /**
@@ -1092,6 +1092,9 @@ export const getAmazonListingBsrTrend = (sku, shop_id, days = null) => {
  * 手动触发 Listing 同步
  * @param {Object} data {shop_id, included_data, page_size}
  */
+export const startListingJob = data => api.post('/amazon/sync/listings/jobs', data, { timeout: 180000 })
+export const readListingJob = (id, shop_id) => api.get('/amazon/sync/listings/jobs/' + id, { params: { shop_id } })
+
 export const syncAmazonListings = (data = {}) => {
   return api.post('/amazon/sync/listings', data);
 };
@@ -1103,7 +1106,7 @@ export const syncAmazonListings = (data = {}) => {
  * @param {string} included_data 逗号分隔，如 summaries,attributes,issues,offers
  */
 export const getAmazonListingSpApi = (sku, shop_id, included_data = 'summaries,attributes,issues') => {
-  return api.get(`/amazon/listings/spapi/${sku}`, { params: { shop_id, included_data } });
+  return api.get(`/amazon/listings/spapi/${encodeURIComponent(sku)}`, { params: { shop_id, included_data } });
 };
 
 /**
@@ -1134,7 +1137,7 @@ export const createAmazonListing = (data) => {
  * @param {Object} data {shop_id, ...更新数据}
  */
 export const updateAmazonListing = (sku, data) => {
-  return api.put(`/amazon/listings/${sku}`, data);
+  return api.put(`/amazon/listings/${encodeURIComponent(sku)}`, data);
 };
 
 /**
@@ -1143,11 +1146,12 @@ export const updateAmazonListing = (sku, data) => {
  * @param {Object} data {shop_id, patches, product_type}
  */
 export const patchAmazonListing = (sku, data) => {
-  return api.patch(`/amazon/listings/${sku}`, data);
+  return api.patch(`/amazon/listings/${encodeURIComponent(sku)}`, data);
 };
 
 // 价格独立编辑：读实时快照、提交显式变更、只读核对提交结果。
-export const getAmazonListingPricing = (sku, shop_id) => api.get(`/amazon/listings/${encodeURIComponent(sku)}/pricing`, { params: { shop_id }, timeout: 90000 });
+export const getAmazonListingPricing = (sku, shop_id, refresh = false) =>
+  api.get(`/amazon/listings/${encodeURIComponent(sku)}/pricing`, { params: { shop_id, refresh: refresh ? 1 : undefined }, timeout: 90000 });
 export const submitAmazonListingPricing = (sku, data) => api.post(`/amazon/listings/${encodeURIComponent(sku)}/pricing`, data, { timeout: 180000 });
 export const verifyAmazonListingPricing = (sku, data) => api.post(`/amazon/listings/${encodeURIComponent(sku)}/pricing/verify`, data, { timeout: 90000 });
 
@@ -1156,7 +1160,7 @@ export const submitAmazonListingText = (sku, data) => api.post(`/amazon/listings
 export const verifyAmazonListingText = (sku, data) => api.post(`/amazon/listings/${encodeURIComponent(sku)}/text-editor/verify`, data, { timeout: 90000 });
 
 export const patchAmazonListingLanguage = (sku, data) => {
-  return api.patch(`/amazon/listings/${sku}/language`, data);
+  return api.patch(`/amazon/listings/${encodeURIComponent(sku)}/language`, data);
 };
 
 /**
@@ -1165,7 +1169,7 @@ export const patchAmazonListingLanguage = (sku, data) => {
  * @param {number} shop_id 店铺ID（必填）
  */
 export const getAmazonListingVariants = (sku, shop_id) => {
-  return api.get(`/options/amazon/listings/${sku}/variants`, { params: { shop_id } });
+  return api.get(`/options/amazon/listings/${encodeURIComponent(sku)}/variants`, { params: { shop_id } });
 };
 
 /**
@@ -1174,7 +1178,7 @@ export const getAmazonListingVariants = (sku, shop_id) => {
  * @param {Object} data {shop_id, target_skus, fields}
  */
 export const syncAmazonListingToVariants = (sku, data) => {
-  return api.post(`/amazon/listings/${sku}/sync-to-variants`, data);
+  return api.post(`/amazon/listings/${encodeURIComponent(sku)}/sync-to-variants`, data);
 };
 
 /**
@@ -1185,7 +1189,7 @@ export const syncAmazonListingToVariants = (sku, data) => {
  */
 export const deleteAmazonListing = (sku, shop_id, marketplace_ids = '') => {
   const params = marketplace_ids ? { shop_id, marketplace_ids } : { shop_id };
-  return api.delete(`/amazon/listings/${sku}`, { params });
+  return api.delete(`/amazon/listings/${encodeURIComponent(sku)}`, { params });
 };
 
 /**
@@ -1210,7 +1214,7 @@ export const cleanupAmazonListingImages = (data = { dry_run: true }) => {
  * @param {number} shop_id 店铺ID
  */
 export const syncListingToProduct = (sku, shop_id) => {
-  return api.post(`/amazon/listings/${sku}/sync-to-product`, { shop_id });
+  return api.post(`/amazon/listings/${encodeURIComponent(sku)}/sync-to-product`, { shop_id });
 };
 
 // Listing竞品快照与版本化保存；可选采集由后端同事务调用原批量添加规则。
@@ -1223,7 +1227,7 @@ export const saveListingCompetitors = (sku, data) => api.put(`/amazon/listings/$
  * @param {number} shop_id 店铺ID
  */
 export const syncAmazonListing = (sku, shop_id) => {
-  return api.post(`/amazon/listings/${sku}/sync`, { shop_id });
+  return api.post(`/amazon/listings/${encodeURIComponent(sku)}/sync`, { shop_id });
 };
 
 // ==================== 选品看板（备货看板）相关接口 ====================
