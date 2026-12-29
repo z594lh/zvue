@@ -299,6 +299,12 @@ const routes = [
     meta: { title: 'CPC广告结构', componentName: 'CpcStructure', tabPolicy:{group:'cpc'} }
   },
   {
+    path: '/system/incidents',
+    name: 'IncidentCenter',
+    component: () => import('../views/system/IncidentCenter.vue'),
+    meta: { title: '异常处理中心', componentName: 'IncidentCenter' }
+  },
+  {
     path: '/system/cron-tasks',
     name: 'CronTasks',
     component: CronTasksView,
@@ -427,6 +433,9 @@ router.beforeEach(async (to, from, next) => {
   }
 
   // 2. 权限检查（从 /api/menus 缓存中动态查找 permission_code）
+  if (to.name === 'IncidentCenter' && !getUserPermissions().includes('incidents:page')) {
+    return next('/403')
+  }
   if (to.path.startsWith('/cpc/')) {
     const permissions = getUserPermissions()
     const creating = ['CpcCreateCampaign', 'CpcCreateGroup'].includes(to.name)
