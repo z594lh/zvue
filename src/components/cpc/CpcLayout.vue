@@ -119,7 +119,7 @@ async function handleSync() {
     const results = await Promise.allSettled([props.refreshHandler ? props.refreshHandler() : true, refreshChildren()])
     if (disposed || currentPath !== route.path || JSON.stringify(payload) !== JSON.stringify(syncContext.value)) return
     const refreshed = results.every(result => result.status === 'fulfilled' && result.value !== false)
-    if (refreshed) ElMessage.success(`${scopeName}实体已更新；当前页面已重新读取。历史由计划任务同步，效果报表未重新抓取。`)
+    if (refreshed) ElMessage.success(`${scopeName}实体已更新。平台历史需手动补查，本次未重新抓取效果报表。`)
     else ElMessage.warning('实体同步已完成，但页面部分查询失败；请重新查询页面，无需重复同步。效果报表未重新抓取。')
   } catch (error) {
     const message = error?.response?.data?.message || error?.message || '同步请求失败'

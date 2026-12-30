@@ -4,7 +4,7 @@
       <div class="creation-heading"><h2>{{ campaignId ? '新增广告组' : '创建 SP 广告活动' }}</h2><el-button :disabled="busy" @click="clearDraft">清空页面 / 开始新建</el-button></div>
       <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
       <el-alert type="info" :closable="false" show-icon title="配置完整前保持暂停；创建成功不等于已经投放。切换店铺前请清空草稿，已创建对象不会随清空页面而删除。" />
-      <div class="account-line" v-if="meta">{{ meta.shop_name }} · {{ meta.country }} · {{ meta.currency }} · 账户时区 {{ meta.timezone }}<span>历史记录由计划任务采集</span></div>
+      <div class="account-line" v-if="meta">{{ meta.shop_name }} · {{ meta.country }} · {{ meta.currency }} · 账户时区 {{ meta.timezone }}<span>ERP 创建操作会自动留痕</span></div>
 
       <el-card v-if="recent.length && !job" class="creation-card" shadow="never">
         <template #header>最近创建记录 <small>刷新或中断后可恢复本人进度，不会重新创建成功项</small></template>

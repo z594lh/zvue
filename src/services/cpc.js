@@ -55,8 +55,8 @@ export const getCpcChangeHistory = (params = {}) => {
   return api.get('/history', { params })
 }
 
-// 只登记原范围的历史补采，由cron统一消费；不立即请求Amazon，更不修改广告。
-export const queueCpcChangeHistory = data => api.post('/history/sync', data)
+// 仅在用户确认补查后读取当前范围的平台事件。
+export const checkCpcChangeHistory = data => api.post('/history/sync', data)
 
 export const getCpcCampaigns = (params = {}) => {
   return api.get('/campaigns', { params })
