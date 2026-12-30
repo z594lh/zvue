@@ -1,0 +1,42 @@
+.order-page{--ink:#162d50;--muted:#6f819b;--blue:#3158d9;--edge:#e3eaf4;--el-color-primary:var(--blue);color:var(--ink);display:flex;flex-direction:column;gap:16px;margin:auto;max-width:2460px;height:calc(100dvh - 135px);min-height:560px;padding:12px 16px 0;font-size:14px;box-sizing:border-box}
+.order-top,.tools,.filters,.chips,nav,footer,.labels,.order-id{display:flex;align-items:center;gap:10px}
+.order-top h1{font-size:23px;letter-spacing:.4px;margin:0}
+.title-icon{background:#e7edff;border-radius:11px;display:grid;place-items:center;width:40px;height:40px;font-size:23px;color:var(--blue)}
+.caption{padding-left:14px;border-left:1px solid #dbe4f1;font-size:13px;color:var(--muted)}
+.tools,.filters .columns.el-button,nav span{margin-left:auto}
+.order-card{background:white;border:1px solid var(--edge);border-radius:15px;box-shadow:0 4px 18px #19366306;min-height:0;flex:1;overflow:hidden;display:flex;flex-direction:column}
+.order-page :deep(.el-button+.el-button){margin-left:0}
+.order-page :deep(.el-button),.order-page :deep(.el-input__wrapper){border-radius:7px}
+.filters,.chips{padding:18px 20px 0;flex-wrap:wrap}
+.chips{padding-top:10px}
+.filters .keyword{width:clamp(300px,26vw,540px)}
+.range :deep(.el-date-editor){width:260px;box-sizing:border-box}
+nav{gap:24px;padding:0 20px;border-bottom:1px solid var(--edge);overflow-x:auto;min-height:50px;white-space:nowrap}
+nav span,time,footer{font-size:12px;color:var(--muted)}
+button:not(.el-button){font:inherit;border:none;background:none;padding:0;cursor:pointer;color:inherit}
+nav button:not(.el-button){line-height:48px;color:#516680;position:relative}
+nav .active:not(.el-button),nav button:hover,.order-id button:hover,.ledger:not(.el-button):hover{color:var(--blue)}
+nav .active:after{content:'';height:3px;background:currentColor;border-radius:2px;position:absolute;bottom:0;left:0;right:0}
+nav small{font-size:12px;font-variant-numeric:tabular-nums}
+.orders-table{flex:1;min-height:0;--el-table-header-bg-color:#f5f8fc;--el-table-header-text-color:#485e7b;--el-table-border-color:var(--edge);--el-table-text-color:#314766;--el-table-row-hover-bg-color:#f7faff}
+.orders-table :deep(.el-table__cell){padding:12px 0}
+.orders-table :deep(th.el-table__cell){font-size:13px;padding:9px 0}
+.orders-table :deep(td:first-child .cell),.orders-table :deep(th:first-child .cell){padding-left:20px}
+.orders-table :deep(.el-dropdown){margin-left:10px;vertical-align:middle}
+.orders-table :deep(.el-button){font-size:13px}
+.orders-table strong,.order-id{font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink)}
+.order-id{gap:5px;line-height:21px;font-size:13px}
+.order-id button+button{display:flex;color:#8f9db2}
+.labels{gap:5px;flex-wrap:wrap;margin:4px 0}
+.labels span,.labels button:not(.el-button),.promo:not(.el-button){font-size:12px;padding:0 6px;border-radius:4px;line-height:20px;background:#eef3ff;color:#4365b5}
+.labels button:not(.el-button){color:#107769;background:#e7f7f4}
+.labels button:hover{text-decoration:underline}
+.promo:not(.el-button){background:#fff4e5;color:#aa581b;display:block;margin-left:auto}
+.state{font-size:13px;color:#aa691d}
+.state:before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:6px;background:currentColor;vertical-align:2px}
+.Shipped{color:#138264}.Canceled{color:#8794a8}.PartiallyShipped{color:#4164c8}
+.ledger:not(.el-button){font-size:13px;color:#556b88;border-bottom:1px dotted #bdc9dc}
+footer{justify-content:space-between;padding:12px 22px 12px 20px;flex-wrap:wrap}
+@media(min-width:2200px){.order-page{padding:18px 34px 0}.orders-table :deep(.el-table__cell){padding:16px 0}.order-id{font-size:14px}}
+@media(max-width:1350px){.order-page{padding:0;gap:10px}nav span{display:none}.orders-table :deep(.el-table__cell){padding:8px 0}.caption{display:none}nav{gap:14px}.tools{flex-wrap:wrap}.filters{padding-top:12px}}
+@media(max-width:860px){.order-top{flex-wrap:wrap}.filters .keyword{width:100%}.order-page{height:auto}.order-card{overflow:auto}.orders-table{flex:none;height:550px!important}}
