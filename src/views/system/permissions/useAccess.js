@@ -33,7 +33,7 @@ export function useAccess () {
   const editor = shallowRef(null)
   const reviewing = ref(false)
   const isUser = computed(() => tab.value === 'users')
-  const diff = computed(() => draft.value ? changes(catalog.value, roles.value, original.value, draft.value) : [])
+  const diff = computed(() => draft.value ? changes(catalog.value, roles.value, original.value, draft.value, scope.value.shops) : [])
   const dirty = computed(() => diff.value.length > 0)
   const can = name => sections.value.includes(name)
   let generation = 0
@@ -54,7 +54,7 @@ export function useAccess () {
     const token = detail
     loadingDetail.value = true
     try {
-      const state = isUser.value ? await access.user(row.id) : { grant_ids: row.permission_ids }
+      const state = isUser.value ? await access.user(row.id) : { grant_ids: row.permission_ids, shop_ids: row.shop_ids }
       if (token === detail) original.value = draft.value = state
     } catch (e) {
       if (token === detail) detailError.value = errorText(e)
@@ -130,6 +130,8 @@ export function useAccess () {
         const values = Object.fromEntries(Object.entries(draft.value).filter(([k, ids]) =>
           ids !== original.value[k]))
         await access.saveUser(row.id, original.value, values, roles.value)
+      } else if (row.purpose === 'shop') {
+        await access.saveShops(row.id, original.value.shop_ids, draft.value.shop_ids)
       } else {
         await access.saveRole(row.id, original.value.grant_ids, draft.value.grant_ids)
       }
@@ -161,9 +163,9 @@ export function useAccess () {
     const kind = tab.value
     const verb = isUser.value ? (row.status ? '停用' : '启用') : '删除'
     const note = {
-      users: row.account_type === 'ai' ? '此账号用于 AI 托管。停用会中断托管执行。' : '账号的角色和个人权限将保留。',
+      users: row.account_type === 'ai' ? '此账号用于 AI 托管。停用会中断托管执行。' : (row.status ? '账号的角色和个人权限将保留。相关自动托管将暂停，请核对当前及预约的 SKU 交接。' : '账号的角色和个人权限将恢复，托管需单独启用。'),
       menus: '下级菜单也会一起删除。',
-      roles: `该角色关联的 ${row.member_count} 位成员将失去此角色授予的权限。`,
+      roles: `该角色关联的 ${row.member_count} 位成员将失去此角色授予的权限。失去店铺权限时会暂停相关托管，SKU 归属仍需手动交接。`,
       permissions: '删除后，关联的角色和个人授权也会移除。仍有菜单使用该权限时，请先调整菜单绑定。'
     }[kind]
     if (!await confirm(note, verb + '「' + label + '」？', '确认' + verb)) return

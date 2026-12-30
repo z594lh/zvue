@@ -680,7 +680,7 @@ export const getShop = (id) => {
 
 /**
  * 创建店铺
- * @param {Object} data {shop_name, seller_id, sp_refresh_token, marketplace_id, region, credential_group_id, ads_refresh_token, ads_profile_id, is_default}
+ * @param {Object} data {shop_name, seller_id, sp_refresh_token, marketplace_id, region, credential_group_id, is_default}
  */
 export const createShop = (data) => {
   return api.post('/shops', data);
@@ -710,6 +710,10 @@ export const deleteShop = (id) => {
 export const setDefaultShop = (id) => {
   return api.post(`/shops/${id}/set-default`);
 };
+
+export const shopApps = () => api.get('/shops/applications')
+export const saveShopApp = (id, data) => id ? api.put('/shops/applications/' + id, data) : api.post('/shops/applications', data)
+export const checkShopSp = id => api.post(`/shops/${id}/check-sp`);
 
 // ==================== 亚马逊广告 API 授权相关接口 ====================
 

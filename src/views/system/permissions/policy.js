@@ -56,8 +56,12 @@ export function describe (catalog, roles, state) {
   })
 }
 
-export function changes (catalog, roles, original, draft) {
+export function changes (catalog, roles, original, draft, shops = []) {
   const list = []
+  for (const shop of shops) {
+    const mode = state => state.deny_shop_ids?.includes(shop.id) ? '拒绝' : state.shop_ids?.includes(shop.id) ? '允许' : state.role_ids ? '跟随角色' : '未授权'
+    if (mode(original) !== mode(draft)) list.push({ label: shop.shop_name, text: mode(original) + ' → ' + mode(draft) })
+  }
   if (draft.role_ids) {
     for (const role of roles) {
       const assigned = draft.role_ids.includes(role.id)

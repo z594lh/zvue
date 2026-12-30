@@ -24,7 +24,7 @@
           <el-form-item label="负责人">
             <el-select v-model="ownerId" placeholder="请选择负责人">
               <el-option label="解除分配（未分配）" :value="0" />
-              <el-option v-for="user in owners" :key="user.id" :label="ownerLabel(user)" :value="user.id" />
+              <el-option v-for="user in eligible" :key="user.id" :label="ownerLabel(user)" :value="user.id" />
             </el-select>
           </el-form-item>
           <el-form-item label="生效日期">
@@ -104,6 +104,7 @@ const operationsVisible = ref(false), operationsBusy = ref(false), operationsRow
 const operationsRow = ref(null), operationsPage = ref(1), operationsTotal = ref(0)
 let requestId = ''
 let previewVersion = 0, previewTimer = null, historyVersion = 0, operationsVersion = 0
+const eligible = computed(() => owners.value.filter(u => frozenItems.value.every(item => u.shop_ids?.includes(Number(item.shop_id)))))
 const key = computed(() => `${props.shopId}:${props.selection.map(r => `${r.marketplace_id}:${r.sku}`).join('|')}`)
 const invalidate = () => {
   ++previewVersion; clearTimeout(previewTimer); previewTimer = null

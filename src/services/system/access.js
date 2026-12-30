@@ -20,10 +20,11 @@ export const access = {
   user: id => read(api.get(`/users/${id}/access`)),
   saveUser (id, expected, changes, roles) {
     const ids = new Set(expected.role_ids.concat(changes.role_ids || []))
-    const snapshot = roles.filter(r => ids.has(r.id)).map(({ id, authority_level, status, permission_ids }) =>
-      ({ id, authority_level, status, permission_ids }))
+    const snapshot = roles.filter(r => ids.has(r.id)).map(({ id, authority_level, status, shop_ids, permission_ids }) =>
+      ({ id, authority_level, status, shop_ids, permission_ids }))
     return read(api.put(`/users/${id}/access`, { expected, changes, role_snapshot: snapshot }))
   },
+  saveShops: (id, expected, ids) => read(assignRolePermissions(id, { expected, shop_ids: ids })),
   saveRole: (id, expected, ids) => read(assignRolePermissions(id, { expected, permission_ids: ids })),
   status: row => read(updateUserStatus(row.id, { status: row.status ? 0 : 1 })),
   remove: (kind, id) => read(({ roles: deleteRole, permissions: deletePermission, menus: deleteMenu })[kind](id)),

@@ -1,887 +1,263 @@
 <template>
-  <div class="shop-page">
-    <div class="page-header">
-      <h1 class="page-title">店铺管理</h1>
-      <p class="page-subtitle">管理亚马逊店铺配置，支持多店铺切换</p>
-    </div>
-
-    <!-- 操作栏 -->
-    <div class="search-card">
-      <div class="search-form">
-        <el-button type="primary" v-if="hasPermission('shops:create')" @click="openDialog()">
-          <el-icon><Plus /></el-icon>
-          新增店铺
-        </el-button>
+  <main class="shops">
+    <header class="heading">
+      <div class="intro">
+        <div class="badge"><el-icon><Shop /></el-icon></div>
+        <div><h1>店铺管理</h1><p>管理 Amazon 站点、卖家授权和广告账户</p></div>
       </div>
-    </div>
-
-    <!-- 数据展示区域 -->
-    <div class="content-card">
-      <div class="card-header">
-        <h3 class="section-title">店铺列表</h3>
+      <div class="actions">
+        <el-button :icon="Refresh" :loading="loading" @click="load()">刷新</el-button>
+        <el-button v-if="can('create') && section === 'shops'" type="primary" :icon="Plus"  :disabled="!setup" @click="open()">添加店铺</el-button>
       </div>
-
-      <el-table :data="shopList" v-loading="loading" stripe style="width: 100%">
-        <el-table-column prop="id" label="ID" width="70" align="center" />
-
-        <el-table-column prop="shop_name" label="店铺名称" min-width="160" show-overflow-tooltip />
-
-        <el-table-column prop="seller_id" label="Seller ID" min-width="140" show-overflow-tooltip />
-
-        <el-table-column prop="marketplace_id" label="Marketplace ID" width="150" show-overflow-tooltip />
-
-        <el-table-column prop="region" label="区域" width="80" align="center">
-          <template #default="scope">
-            <el-tag :type="getRegionType(scope.row.region)" size="small">
-              {{ scope.row.region?.toUpperCase() || '-' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-
-        <el-table-column prop="is_default" label="默认" width="80" align="center">
-          <template #default="scope">
-            <el-tag v-if="scope.row.is_default === 1" type="success" size="small">默认</el-tag>
-            <span v-else>-</span>
-          </template>
-        </el-table-column>
-
-        <el-table-column prop="status" label="状态" width="90" align="center">
-          <template #default="scope">
-            <el-tag v-if="scope.row.status === 1" type="success" size="small">启用</el-tag>
-            <el-tag v-else type="info" size="small">禁用</el-tag>
-          </template>
-        </el-table-column>
-
-        <el-table-column prop="created_at" label="创建时间" width="160" align="center">
-          <template #default="scope">
-            {{ formatDate(scope.row.created_at) }}
-          </template>
-        </el-table-column>
-
-        <el-table-column label="操作" width="220" fixed="right" align="center">
-          <template #default="scope">
-            <el-button type="primary" link size="small" v-if="hasPermission('shops:edit')" @click="openDialog(scope.row)">
-              编辑
-            </el-button>
-            <el-button
-              v-if="hasPermission('shops:set_default') && scope.row.is_default !== 1 && scope.row.status === 1"
-              type="success"
-              link
-              size="small"
-              @click="handleSetDefault(scope.row)"
-            >
-              设为默认
-            </el-button>
-            <el-button type="danger" link size="small" v-if="hasPermission('shops:delete')" @click="handleDelete(scope.row)">
-              删除
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-    </div>
-
-    <!-- 新增/编辑对话框 -->
-    <el-dialog
-      v-model="dialogVisible"
-      :title="isEdit ? '编辑店铺' : '新增店铺'"
-      width="600px"
-      :destroy-on-close="true"
-      @closed="resetForm"
-    >
-      <el-form
-        ref="formRef"
-        :model="formData"
-        :rules="formRules"
-        label-width="120px"
-        class="shop-form"
-      >
-        <el-form-item label="店铺名称" prop="shop_name">
-          <el-input v-model="formData.shop_name" placeholder="如：美国主店" />
-        </el-form-item>
-
-        <el-form-item label="Seller ID" prop="seller_id">
-          <template #label>
-            <el-tooltip placement="top">
-              <template #content>
-                <div style="max-width: 280px">
-                  登录亚马逊卖家后台，在【设置 > 账户信息 > 卖家记号】中查看，<br>通常以 A 开头，如 A1B2C3D4E5F6G7
-                </div>
-              </template>
-              <span>Seller ID <el-icon style="vertical-align: middle"><QuestionFilled /></el-icon></span>
-            </el-tooltip>
-          </template>
-          <el-input v-model="formData.seller_id" placeholder="如：A1B2C3D4E5F6G7" />
-        </el-form-item>
-
-        <el-form-item label="SP-API Refresh Token" prop="sp_refresh_token">
-          <template #label>
-            <el-tooltip placement="top">
-              <template #content>
-                <div style="max-width: 320px">
-                  在亚马逊开发者控制台或授权应用中获取，<br>用于调用 SP-API 接口，<br>格式为一串很长的字符串，<br>建议通过【应用 & 服务 > 管理您的应用】授权后复制
-                </div>
-              </template>
-              <span>SP-API Refresh Token <el-icon style="vertical-align: middle"><QuestionFilled /></el-icon></span>
-            </el-tooltip>
-          </template>
-          <el-input
-            v-model="formData.sp_refresh_token"
-            type="textarea"
-            :rows="3"
-            :placeholder="isEdit ? '如需更换 Token 请在此处填写，留空则保持原值不变' : '亚马逊 SP-API Refresh Token（很长的字符串）'"
-          />
-          <div class="form-tip" v-if="isEdit">
-            <el-icon><InfoFilled /></el-icon>
-            出于安全考虑，系统不会回显已有的 Refresh Token。如需更新请手动填写，留空则保留原值。
-          </div>
-        </el-form-item>
-
-        <!-- 广告 API 授权（仅编辑已有店铺时可用） -->
-        <el-form-item v-if="isEdit" label="广告 API">
-          <div class="ads-box">
-            <div v-if="!formData.ads_authorized" class="ads-status">
-              <span class="ads-dot ads-dot--off"></span>
-              <span class="ads-text">未授权</span>
-              <el-button type="primary" size="small" :loading="adsAuthLoading" @click="handleAuthorizeAds">
-                授权广告 API
-              </el-button>
-            </div>
-            <div v-else class="ads-status ads-status--on">
-              <div class="ads-row">
-                <span class="ads-dot ads-dot--on"></span>
-                <span class="ads-text">已授权</span>
-              </div>
-              <div class="ads-row ads-row--detail">
-                <span class="ads-label">Profile ID：</span>
-                <span class="ads-value">{{ formData.ads_profile_id || '未设置' }}</span>
-              </div>
-              <div class="ads-row">
-                <el-button size="small" :loading="adsAuthLoading" @click="handleAuthorizeAds">重新授权</el-button>
-                <el-button size="small" :loading="adsProfilesLoading" @click="openAdsProfiles">查看账户列表</el-button>
-                <el-button size="small" :loading="adsCheckLoading" @click="handleCheckAdsStatus">刷新状态</el-button>
-              </div>
-            </div>
-          </div>
-        </el-form-item>
-
-        <el-form-item v-if="isEdit && formData.credential_group_id" label="凭证组 ID">
-          <span class="ads-value">{{ formData.credential_group_id }}</span>
-          <span class="form-tip">（只读，供排查使用）</span>
-        </el-form-item>
-
-        <el-form-item label="Marketplace ID" prop="marketplace_id">
-          <template #label>
-            <el-tooltip placement="top">
-              <template #content>
-                <div style="max-width: 280px">
-                  登录卖家后台，点击右上角站点切换下拉，<br>当前所在站点的 Marketplace ID 会自动显示在 URL 中，<br>或在【设置 > 账户信息 > 商城】中查看
-                </div>
-              </template>
-              <span>Marketplace ID <el-icon style="vertical-align: middle"><QuestionFilled /></el-icon></span>
-            </el-tooltip>
-          </template>
-          <el-select
-            v-model="formData.marketplace_id"
-            placeholder="选择站点"
-            style="width: 100%"
-            @change="onMarketplaceChange"
-          >
-            <el-option-group label="北美 (na)">
-              <el-option v-for="item in marketplaceOptions.na" :key="item.id" :label="item.label" :value="item.id" />
-            </el-option-group>
-            <el-option-group label="欧洲 (eu)">
-              <el-option v-for="item in marketplaceOptions.eu" :key="item.id" :label="item.label" :value="item.id" />
-            </el-option-group>
-            <el-option-group label="远东 (fe)">
-              <el-option v-for="item in marketplaceOptions.fe" :key="item.id" :label="item.label" :value="item.id" />
-            </el-option-group>
+    </header>
+    <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
+    <el-tabs v-model="section">
+      <el-tab-pane label="店铺列表" name="shops" />
+      <el-tab-pane v-if="can('credentials')" label="开发者应用" name="apps" />
+      <el-tab-pane label="接入指南" name="guide" />
+    </el-tabs>
+    <ShopApplications v-if="section === 'apps' && can('credentials')" :key="revision" :networks="setup?.networks || []" @updated="load()" />
+    <section v-else-if="section === 'guide'" class="directory guide">
+      <h2>接入一个卖家站点</h2>
+      <p>同一卖家的美国站和加拿大站分别添加。每个店铺对应一个卖家和一个站点。</p>
+      <article v-for="(step,i) in steps" :key="step[0]"><b>{{ i + 1 }}</b><div><strong>{{ step[0] }}</strong><p>{{ step[1] }}</p></div></article>
+    </section>
+    <section v-else class="directory" v-loading="loading">
+      <div class="tools">
+        <nav aria-label="店铺状态">
+          <button v-for="tab in tabs" :key="tab.title" :class="{chosen: tab.title === status}" :aria-pressed="tab.title === status" @click="status = tab.title">
+            {{ tab.title }} <span>{{ tab.rows.length }}</span>
+          </button>
+        </nav>
+        <div class="filters">
+          <el-input v-model="search" :prefix-icon="Search" clearable placeholder="搜索店铺、卖家 ID 或站点" />
+          <el-select v-model="market" clearable placeholder="全部站点">
+            <el-option v-for="id in sites" :key="id" :label="marketName(id)" :value="id" />
           </el-select>
-        </el-form-item>
-
-        <el-form-item label="区域" prop="region">
-          <template #label>
-            <el-tooltip placement="top">
-              <template #content>
-                <div style="max-width: 260px">
-                  根据 Marketplace ID 自动关联：<br>
-                  na = 北美（美/加/墨/巴西）<br>
-                  eu = 欧洲（英/德/法/意/西等）<br>
-                  fe = 远东（日/澳/印/阿联酋等）
-                </div>
-              </template>
-              <span>区域 <el-icon style="vertical-align: middle"><QuestionFilled /></el-icon></span>
-            </el-tooltip>
-          </template>
-          <el-select v-model="formData.region" placeholder="选择区域" style="width: 100%">
-            <el-option label="北美 (na)" value="na" />
-            <el-option label="欧洲 (eu)" value="eu" />
-            <el-option label="远东 (fe)" value="fe" />
-          </el-select>
-        </el-form-item>
-
-        <el-form-item label="设为默认">
-          <el-switch v-model="formData.is_default" :disabled="!hasPermission('shops:set_default')" :active-value="1" :inactive-value="0" />
-          <span class="form-tip">开启后自动取消其他店铺的默认状态</span>
-        </el-form-item>
-      </el-form>
-
-      <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="submitLoading" @click="handleSubmit">
-          保存
-        </el-button>
-      </template>
-    </el-dialog>
-
-    <!-- 广告 API 授权链接对话框 -->
-    <el-dialog v-model="adsAuthVisible" title="广告 API 授权" width="560px">
-      <div class="ads-auth-dialog">
-        <p class="ads-auth-tip">
-          请复制以下链接，粘贴到 <strong>紫鸟浏览器</strong>（已登录 Amazon 卖家账号）中打开，
-          完成授权后关闭页面返回系统，点击下方「我已授权，检查状态」即可。
-        </p>
-        <el-input
-          v-model="adsAuthUrl"
-          type="textarea"
-          :rows="4"
-          readonly
-        />
-        <div class="ads-auth-actions">
-          <el-button type="primary" :icon="CopyDocument" @click="copyAuthUrl">复制链接</el-button>
-          <span class="form-tip">链接 30 分钟内有效</span>
         </div>
       </div>
-      <template #footer>
-        <el-button @click="adsAuthVisible = false">关闭</el-button>
-        <el-button type="success" :loading="adsCheckLoading" @click="handleCheckAdsStatus">
-          我已授权，检查状态
-        </el-button>
-      </template>
-    </el-dialog>
-
-    <!-- 广告账户列表对话框 -->
-    <el-dialog v-model="adsProfilesVisible" title="选择广告账户 (Profile)" width="640px">
-      <el-table
-        :data="adsProfiles"
-        v-loading="adsProfilesLoading"
-        highlight-current-row
-        @current-change="row => { if (row) selectedProfileId = String(row.profileId) }"
-      >
-        <el-table-column width="50">
-          <template #default="scope">
-            <el-radio v-model="selectedProfileId" :label="String(scope.row.profileId)">
-              <span></span>
-            </el-radio>
-          </template>
-        </el-table-column>
-        <el-table-column prop="profileId" label="Profile ID" min-width="140" />
-        <el-table-column prop="countryCode" label="国家" width="80" align="center" />
-        <el-table-column label="账户名称" min-width="160" show-overflow-tooltip>
-          <template #default="scope">{{ scope.row.accountInfo?.name || '-' }}</template>
-        </el-table-column>
-        <el-table-column label="类型" width="90" align="center">
-          <template #default="scope">{{ scope.row.accountInfo?.type || '-' }}</template>
-        </el-table-column>
-      </el-table>
-      <template #footer>
-        <el-button @click="adsProfilesVisible = false">取消</el-button>
-        <el-button type="primary" :loading="adsProfileSaving" :disabled="!selectedProfileId" @click="handleSaveProfile">
-          保存所选 Profile
-        </el-button>
-      </template>
-    </el-dialog>
-  </div>
+      <div class="grid columns">
+        <span>店铺 / 卖家 ID</span><span>站点 / 应用组</span><span>卖家授权 · SP-API</span><span>广告授权 · Ads API</span><span>操作</span>
+      </div>
+      <article v-for="row in visible" :key="row.id" class="grid entry" :class="{ muted: !row.status }">
+        <div class="identity">
+          <div class="logo">{{ Array.from(row.shop_name)[0] }}</div>
+          <div class="description">
+            <strong :title="row.shop_name">{{ row.shop_name }}</strong>
+            <span class="tag" v-if="row.is_default">默认</span>
+            <span class="tag off" v-if="!row.status">已停用</span>
+            <small v-if="row.shop_roles?.length" class="team">{{ row.shop_roles.join('、') }}</small>
+            <p class="seller" :title="row.seller_id">{{ row.seller_id }}
+              <button @click="copy(row.seller_id)" aria-label="复制卖家 ID" title="复制卖家 ID"><el-icon><CopyDocument /></el-icon></button>
+            </p>
+          </div>
+        </div>
+        <div class="market">
+          <b :title="row.marketplace_id">{{ marketName(row.marketplace_id) }}</b>
+          <small>{{ row.region.toUpperCase() }}</small>
+          <p>{{ row.group_name || '未关联应用组' }}</p>
+          <p v-if="row.status && !row.site?.accounting_ready" class="warn">待配置时区与币种</p>
+        </div>
+        <div v-for="api in ['sp', 'ads']" :key="api" class="channel">
+          <span class="compact">{{ api === 'sp' ? '卖家授权' : '广告授权' }}</span>
+          <div class="signal" :class="row[api].state">
+            <i></i>
+            <button v-if="can('edit') && row.status && row[api].state === 'warn'" class="fix" @click="open(row, api)">{{ row[api].title }} ›</button>
+            <span v-else>{{ row[api].title }}</span>
+          </div>
+          <p v-if="api === 'ads' && row.ads_profile_id">ID {{ row.ads_profile_id }}</p>
+          <p v-else>{{ api === 'sp' ? '订单、商品与库存' : '广告投放与报表' }}</p>
+        </div>
+        <div class="operations">
+          <el-button v-if="can('edit') && row.status" type="primary" plain @click="open(row, 'sp')">管理授权</el-button>
+          <el-button v-else-if="can('edit')" type="primary" plain @click="change(row, 'enable')">重新启用</el-button>
+          <el-dropdown v-if="options(row).length" trigger="click" @command="key => change(row, key)">
+            <el-button>更多<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item v-for="o in options(row)" :key="o.key" :command="o.key" :class="{danger: o.key === 'disable'}">{{ o.text }}</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+          <small v-else-if="!can('edit')">仅查看</small>
+        </div>
+      </article>
+      <el-empty v-if="!visible.length && !loading && !error" :description="shops.length ? '没有符合条件的店铺' : can('create') ? '添加第一家店铺，开始连接亚马逊' : '暂无可访问的店铺，请联系管理员分配店铺权限'">
+        <el-button v-if="shops.length" @click="reset">清空筛选</el-button>
+        <el-button v-else-if="can('create')" type="primary" @click="open()">添加店铺</el-button>
+      </el-empty>
+      <footer v-if="shops.length">
+        <span><el-icon><InfoFilled /></el-icon>已配置表示 ERP 已保存授权，可在「管理授权」中检查实际访问情况。</span>
+        <el-pagination v-if="filtered.length > 20" v-model:current-page="page" small background layout="prev,pager,next" :total="filtered.length" :page-size="20" />
+      </footer>
+    </section>
+    <ShopAccess v-if="panel" v-bind="panel" :setup="setup" @close="panel = null" @changed="changed" />
+  </main>
 </template>
 
-<script>
-import { hasPermission } from '@/composables/usePermission'
-import { ref, reactive, computed, onMounted } from 'vue'
+<script setup>
+import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, QuestionFilled, InfoFilled, CopyDocument } from '@element-plus/icons-vue'
-import {
-  getAllShops,
-  getShop,
-  createShop,
-  updateShop,
-  deleteShop,
-  setDefaultShop,
-  getAdsAuthorizeUrl,
-  getAdsProfiles,
-  setAdsProfile
-} from '@/services/api.js'
+import { Plus, Shop, Search, ArrowDown, Refresh, InfoFilled, CopyDocument } from '@element-plus/icons-vue'
+import { getAllShops, deleteShop, setDefaultShop, updateShop } from '@/services/api'
+import { hasPermission } from '@/composables/usePermission'
 import { useShopCache } from '@/composables/useShopCache'
+import ShopApplications from '@/components/shops/ShopApplications.vue'
+import ShopAccess from '@/components/shops/ShopAccess.vue'
+import { failure, marketName, withStatus } from '@/components/shops/access'
 
-export default {
-  name: 'ShopView',
-  components: {
-    Plus,
-    QuestionFilled,
-    InfoFilled
-  },
-  setup() {
-    const loading = ref(false)
-    const shopList = ref([])
-    const dialogVisible = ref(false)
-    const submitLoading = ref(false)
-    const isEdit = ref(false)
-    const currentId = ref(null)
-    const formRef = ref(null)
-    const { notifyShopChanged } = useShopCache()
-
-    const formData = reactive({
-      shop_name: '',
-      seller_id: '',
-      sp_refresh_token: '',
-      marketplace_id: '',
-      region: '',
-      is_default: 0,
-      credential_group_id: null,
-      ads_authorized: false,
-      ads_profile_id: ''
-    })
-
-    // 广告 API 授权相关状态
-    const adsAuthVisible = ref(false)
-    const adsAuthUrl = ref('')
-    const adsAuthLoading = ref(false)
-    const adsCheckLoading = ref(false)
-    const adsProfilesVisible = ref(false)
-    const adsProfiles = ref([])
-    const adsProfilesLoading = ref(false)
-    const selectedProfileId = ref('')
-    const adsProfileSaving = ref(false)
-
-    const marketplaceOptions = {
-      na: [
-        { id: 'ATVPDKIKX0DER', label: '美国 (US)' },
-        { id: 'A2EUQ1WTGCTBG2', label: '加拿大 (CA)' },
-        { id: 'A1AM78C64UM0Y8', label: '墨西哥 (MX)' },
-        { id: 'A2Q3Y263D00KWC', label: '巴西 (BR)' }
-      ],
-      eu: [
-        { id: 'A1F83G8C2ARO7P', label: '英国 (UK)' },
-        { id: 'A1PA6795UKMFR9', label: '德国 (DE)' },
-        { id: 'A13V1IB3VIYZZH', label: '法国 (FR)' },
-        { id: 'APJ6JRA9NG5V4', label: '意大利 (IT)' },
-        { id: 'A1RKKUPIHCS9HS', label: '西班牙 (ES)' },
-        { id: 'A1805IZSGTT6HS', label: '荷兰 (NL)' },
-        { id: 'A2NODRKZP88ZB9', label: '瑞典 (SE)' },
-        { id: 'A17E79C6D8DWNP', label: '波兰 (PL)' }
-      ],
-      fe: [
-        { id: 'A1VC38T7YXB528', label: '日本 (JP)' },
-        { id: 'A19VAU5U5O7RUS', label: '澳大利亚 (AU)' },
-        { id: 'A21TJRUUN4KGV', label: '印度 (IN)' },
-        { id: 'A39IBJ37TRP1C6', label: '阿联酋 (AE)' },
-        { id: 'A2VIGQ35RCS4UG', label: '沙特阿拉伯 (SA)' },
-        { id: 'A1C3SOZRARQ6R3', label: '新加坡 (SG)' }
-      ]
-    }
-
-    const marketplaceToRegion = (marketplaceId) => {
-      for (const region of ['na', 'eu', 'fe']) {
-        if (marketplaceOptions[region].some(m => m.id === marketplaceId)) {
-          return region
-        }
-      }
-      return ''
-    }
-
-    const onMarketplaceChange = (val) => {
-      const region = marketplaceToRegion(val)
-      if (region) {
-        formData.region = region
-      }
-    }
-
-    const formRules = computed(() => ({
-      shop_name: [{ required: true, message: '请输入店铺名称', trigger: 'blur' }],
-      seller_id: [{ required: true, message: '请输入 Seller ID', trigger: 'blur' }],
-      sp_refresh_token: [{ required: !isEdit.value, message: '请输入 SP-API Refresh Token', trigger: 'blur' }],
-      marketplace_id: [{ required: true, message: '请选择 Marketplace ID', trigger: 'change' }],
-      region: [{ required: true, message: '请选择区域', trigger: 'change' }]
-    }))
-
-    // 获取店铺列表
-    const fetchShopList = async () => {
-      loading.value = true
-      try {
-        const response = await getAllShops()
-        if (response.data.status === 'success') {
-          shopList.value = response.data.data || []
-        } else {
-          ElMessage.error(response.data.message || '获取店铺列表失败')
-        }
-      } catch (error) {
-        console.error('获取店铺列表失败:', error)
-        ElMessage.error('获取店铺列表失败: ' + (error.response?.data?.message || error.message))
-      } finally {
-        loading.value = false
-      }
-    }
-
-    // 打开对话框
-    const openDialog = async (row = null) => {
-      adsAuthVisible.value = adsProfilesVisible.value = false
-      adsAuthUrl.value = ''
-      adsProfiles.value = []
-      isEdit.value = !!row
-      if (row) {
-        currentId.value = row.id
-        formData.shop_name = row.shop_name || ''
-        formData.seller_id = row.seller_id || ''
-        formData.sp_refresh_token = ''
-        formData.marketplace_id = row.marketplace_id || ''
-        formData.region = row.region || ''
-        formData.is_default = row.is_default || 0
-        formData.credential_group_id = row.credential_group_id || null
-        formData.ads_authorized = false
-        formData.ads_profile_id = ''
-        dialogVisible.value = true
-        await loadShopDetail(row.id)
-      } else {
-        currentId.value = null
-        resetForm()
-        dialogVisible.value = true
-      }
-    }
-
-    // 拉取店铺详情，回填凭证组与广告授权字段
-    const loadShopDetail = async (id) => {
-      try {
-        const response = await getShop(id)
-        if (!dialogVisible.value || id !== currentId.value) return false
-        if (response.data.status === 'success' && response.data.data) {
-          const detail = response.data.data
-          formData.credential_group_id = detail.credential_group_id ?? formData.credential_group_id
-          formData.ads_authorized = !!detail.ads_authorized
-          formData.ads_profile_id = detail.ads_profile_id || ''
-          return true
-        }
-      } catch (error) {
-        console.error('获取店铺详情失败:', error)
-      }
-    }
-
-    // 重置表单
-    const resetForm = () => {
-      formData.shop_name = ''
-      formData.seller_id = ''
-      formData.sp_refresh_token = ''
-      formData.marketplace_id = ''
-      formData.region = ''
-      formData.is_default = 0
-      formData.credential_group_id = null
-      formData.ads_authorized = false
-      formData.ads_profile_id = ''
-      if (formRef.value) {
-        formRef.value.clearValidate()
-      }
-    }
-
-    // 提交表单
-    const handleSubmit = async () => {
-      if (!formRef.value) return
-      await formRef.value.validate(async (valid) => {
-        if (!valid) return
-
-        submitLoading.value = true
-        try {
-          const payload = {
-            shop_name: formData.shop_name,
-            seller_id: formData.seller_id,
-            marketplace_id: formData.marketplace_id,
-            region: formData.region,
-            is_default: formData.is_default
-          }
-
-          // 编辑模式下，sp_refresh_token 留空则不传给后端，避免覆盖原值
-          if (!isEdit.value || formData.sp_refresh_token) {
-            payload.sp_refresh_token = formData.sp_refresh_token
-          }
-
-          let response
-          if (isEdit.value && currentId.value) {
-            response = await updateShop(currentId.value, payload)
-          } else {
-            response = await createShop(payload)
-          }
-
-          if (response.data.status === 'success') {
-            ElMessage.success(isEdit.value ? '店铺更新成功' : '店铺创建成功')
-            notifyShopChanged()
-            dialogVisible.value = false
-            await fetchShopList()
-          } else {
-            ElMessage.error(response.data.message || '操作失败')
-          }
-        } catch (error) {
-          console.error('保存店铺失败:', error)
-          ElMessage.error('保存店铺失败: ' + (error.response?.data?.message || error.message))
-        } finally {
-          submitLoading.value = false
-        }
-      })
-    }
-
-    // 设为默认
-    const handleSetDefault = async (row) => {
-      try {
-        await ElMessageBox.confirm(
-          `确定将 "${row.shop_name}" 设为默认店铺吗？`,
-          '提示',
-          { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }
-        )
-        const response = await setDefaultShop(row.id)
-        if (response.data.status === 'success') {
-          ElMessage.success('默认店铺设置成功')
-          notifyShopChanged()
-          await fetchShopList()
-        } else {
-          ElMessage.error(response.data.message || '设置失败')
-        }
-      } catch (error) {
-        if (error === 'cancel') return
-        console.error('设为默认失败:', error)
-        ElMessage.error('设为默认失败: ' + (error.response?.data?.message || error.message))
-      }
-    }
-
-    // 删除店铺
-    const handleDelete = async (row) => {
-      try {
-        await ElMessageBox.confirm(
-          `确定删除店铺 "${row.shop_name}" 吗？删除后该店铺将变为禁用状态。`,
-          '警告',
-          { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }
-        )
-        const response = await deleteShop(row.id)
-        if (response.data.status === 'success') {
-          ElMessage.success('店铺删除成功')
-          notifyShopChanged()
-          await fetchShopList()
-        } else {
-          ElMessage.error(response.data.message || '删除失败')
-        }
-      } catch (error) {
-        if (error === 'cancel') return
-        console.error('删除店铺失败:', error)
-        ElMessage.error('删除店铺失败: ' + (error.response?.data?.message || error.message))
-      }
-    }
-
-    // 获取广告 API 授权链接
-    const handleAuthorizeAds = async () => {
-      if (!currentId.value) return
-      adsAuthLoading.value = true
-      try {
-        const id = currentId.value
-        const response = await getAdsAuthorizeUrl(id)
-        if (!dialogVisible.value || id !== currentId.value) return
-        if (response.data.status === 'success' && response.data.data) {
-          adsAuthUrl.value = response.data.data.authorize_url || ''
-          adsAuthVisible.value = true
-        } else {
-          ElMessage.error(response.data.message || '获取授权链接失败')
-        }
-      } catch (error) {
-        console.error('获取授权链接失败:', error)
-        ElMessage.error('获取授权链接失败: ' + (error.response?.data?.message || error.message))
-      } finally {
-        adsAuthLoading.value = false
-      }
-    }
-
-    // 复制授权链接
-    const copyAuthUrl = async () => {
-      if (!adsAuthUrl.value) return
-      try {
-        if (navigator.clipboard && window.isSecureContext) {
-          await navigator.clipboard.writeText(adsAuthUrl.value)
-        } else {
-          const textarea = document.createElement('textarea')
-          textarea.value = adsAuthUrl.value
-          textarea.style.position = 'fixed'
-          textarea.style.opacity = '0'
-          document.body.appendChild(textarea)
-          textarea.select()
-          document.execCommand('copy')
-          document.body.removeChild(textarea)
-        }
-        ElMessage.success('链接已复制，请粘贴到紫鸟浏览器中打开')
-      } catch (error) {
-        console.error('复制失败:', error)
-        ElMessage.error('复制失败，请手动选择复制')
-      }
-    }
-
-    // 检查授权状态（重新拉取店铺详情）
-    const handleCheckAdsStatus = async () => {
-      if (!currentId.value) return
-      adsCheckLoading.value = true
-      try {
-        if (!await loadShopDetail(currentId.value)) return
-        if (formData.ads_authorized) {
-          ElMessage.success('当前店铺已有广告授权')
-          adsAuthVisible.value = false
-        } else {
-          ElMessage.warning('尚未检测到授权，请确认已在紫鸟浏览器中完成授权后再试')
-        }
-      } finally {
-        adsCheckLoading.value = false
-      }
-    }
-
-    // 打开广告账户列表
-    const openAdsProfiles = async () => {
-      if (!currentId.value) return
-      adsProfilesLoading.value = true
-      try {
-        const id = currentId.value
-        const response = await getAdsProfiles(id)
-        if (!dialogVisible.value || id !== currentId.value) return
-        if (response.data.status === 'success') {
-          adsProfiles.value = response.data.data || []
-          selectedProfileId.value = formData.ads_profile_id || ''
-          adsProfilesVisible.value = true
-        } else {
-          ElMessage.error(response.data.message || '获取广告账户列表失败')
-        }
-      } catch (error) {
-        console.error('获取广告账户列表失败:', error)
-        ElMessage.error('获取广告账户列表失败: ' + (error.response?.data?.message || error.message))
-      } finally {
-        adsProfilesLoading.value = false
-      }
-    }
-
-    // 保存选中的 profile
-    const handleSaveProfile = async () => {
-      if (!currentId.value || !selectedProfileId.value) return
-      adsProfileSaving.value = true
-      try {
-        const id = currentId.value
-        const profile = selectedProfileId.value
-        const response = await setAdsProfile({ shop_id: id, profile_id: profile })
-        if (!dialogVisible.value || id !== currentId.value) return
-        if (response.data.status === 'success') {
-          ElMessage.success('Profile 已保存')
-          formData.ads_profile_id = profile
-          adsProfilesVisible.value = false
-        } else {
-          ElMessage.error(response.data.message || '保存失败')
-        }
-      } catch (error) {
-        console.error('保存 Profile 失败:', error)
-        ElMessage.error('保存 Profile 失败: ' + (error.response?.data?.message || error.message))
-      } finally {
-        adsProfileSaving.value = false
-      }
-    }
-
-    // 区域标签样式
-    const getRegionType = (region) => {
-      const map = { na: 'primary', eu: 'success', fe: 'warning' }
-      return map[region] || 'info'
-    }
-
-    // 格式化日期
-    const formatDate = (dateString) => {
-      if (!dateString) return '-'
-      return dateString.replace('T', ' ')
-    }
-
-    onMounted(() => {
-      fetchShopList()
-    })
-
-    return {
-      loading,
-      shopList,
-      dialogVisible,
-      submitLoading,
-      isEdit,
-      formRef,
-      formData,
-      formRules,
-      marketplaceOptions,
-      onMarketplaceChange,
-      fetchShopList,
-      openDialog,
-      resetForm,
-      handleSubmit,
-      handleSetDefault,
-      handleDelete,
-      getRegionType,
-      formatDate,
-      CopyDocument,
-      adsAuthVisible,
-      adsAuthUrl,
-      adsAuthLoading,
-      adsCheckLoading,
-      adsProfilesVisible,
-      adsProfiles,
-      adsProfilesLoading,
-      selectedProfileId,
-      adsProfileSaving,
-      hasPermission,
-      handleAuthorizeAds,
-      copyAuthUrl,
-      handleCheckAdsStatus,
-      openAdsProfiles,
-      handleSaveProfile
-    }
+const section = ref('shops')
+const revision = ref(0)
+const steps = [
+  ['准备开发者应用', '管理员在「开发者应用」登记已获授权的 SP-API 私有应用和 Ads 直接广告主应用。两项权限分别申请，广告可稍后接入。'],
+  ['添加店铺', '填写卖家 ID，选择站点和对应应用。独立出口由服务器预设，未单独指定时沿用应用配置。'],
+  ['验证卖家授权', '粘贴该卖家的自授权刷新令牌。系统只读检查 Listing，验证成功才保存。请勿通过聊天发送密钥。'],
+  ['连接广告账户', '在管理授权中发起授权，由对应卖家登录确认。回调时核对卖家、站点和广告账户。'],
+  ['分配店铺范围', '在权限管理中创建店铺角色、勾选站点，再为成员同时分配店铺角色和功能角色。SKU 负责人需单独交接。']
+]
+const can = action => hasPermission('shops:' + action) && (!['create', 'set_default', 'credentials'].includes(action) || setup.value?.admin)
+const { notifyShopChanged } = useShopCache()
+const panel = ref(null)
+const shops = ref([])
+const setup = ref(null)
+const loading = ref(false)
+const error = ref('')
+const page = ref(1)
+const search = ref('')
+const market = ref('')
+const status = ref('全部店铺')
+const tabs = computed(() => [
+  { title: '全部店铺', rows: shops.value },
+  { title: '已启用', rows: shops.value.filter(s => s.status) },
+  { title: '待完善', rows: shops.value.filter(s => s.attention) },
+  { title: '已停用', rows: shops.value.filter(s => !s.status) }
+])
+const sites = computed(() => [...new Set(shops.value.map(s => s.marketplace_id))])
+const filtered = computed(() => tabs.value.find(t => t.title === status.value).rows.filter(s =>
+  (!market.value || s.marketplace_id === market.value) &&
+  [s.shop_name, s.seller_id, marketName(s.marketplace_id), s.marketplace_id].some(x => x.toLowerCase().includes(search.value.trim().toLowerCase()))
+))
+const visible = computed(() => filtered.value.slice((page.value - 1) * 20, page.value * 20))
+watch([search, market, status], () => { page.value = 1 })
+function reset () {
+  search.value = market.value = ''
+  status.value = '全部店铺'
+  page.value = 1
+}
+let version = 0
+async function load () {
+  const current = ++version
+  loading.value = true
+  error.value = ''
+  try {
+    const { data } = await getAllShops()
+    if (current !== version) return
+    revision.value++
+    setup.value = data.setup
+    shops.value = data.data.map(row => withStatus(row, data.setup.markets))
+    page.value = Math.min(page.value, Math.ceil(filtered.value.length / 20) || 1)
+  } catch (e) {
+    if (current === version) error.value = failure(e)
+  } finally {
+    if (current === version) loading.value = false
   }
 }
+function changed (created) {
+  if (created) reset()
+  notifyShopChanged()
+  return load()
+}
+function open (shop = null, initial = 'basic') {
+  panel.value = { shop, initial }
+}
+async function copy (id) {
+  try {
+    await navigator.clipboard.writeText(id)
+    ElMessage.success('卖家 ID 已复制')
+  } catch { ElMessage.info('请选中卖家 ID 手动复制') }
+}
+function options (row) {
+  const items = []
+  if (can('edit')) items.push({ key: 'edit', text: '编辑店铺' })
+  if (row.status && !row.is_default) {
+    if (can('set_default')) items.push({ key: 'default', text: '设为默认' })
+    if (can('delete')) items.push({ key: 'disable', text: '停用店铺' })
+  }
+  return items
+}
+async function change (row, key) {
+  if (key === 'edit') return open(row)
+  const tasks = {
+    enable: ['重新启用', '将检查已保存的卖家授权，成功后恢复同步。', () => updateShop(row.id, { status: 1 })],
+    disable: ['停用店铺', '后续同步将跳过该店铺，保留历史数据和授权。', () => deleteShop(row.id)],
+    default: ['设为默认', '支持默认店铺的页面将优先选择该店铺。', () => setDefaultShop(row.id)]
+  }
+  const [title, text, submit] = tasks[key]
+  try {
+    await ElMessageBox.confirm(row.shop_name + ' · ' + marketName(row.marketplace_id) + '。' + text, title, { confirmButtonText: title, cancelButtonText: '取消' })
+  } catch { return }
+  loading.value = true
+  try {
+    const result = await submit()
+    ElMessage.success(result.data.message)
+    await changed()
+  } catch (e) {
+    ElMessage.error(failure(e))
+  } finally { loading.value = false }
+}
+onMounted(load)
 </script>
 
 <style scoped>
-.shop-page {
-  max-width: 1400px;
-  margin: 0 auto;
-  padding: 24px;
+.shops{max-width:1640px;margin:auto;padding:26px 32px;color:#162943;--muted:#697d96}
+.heading,.intro,.actions,.tools,.filters,.identity,.operations,footer,footer span,nav,.signal,.seller{display:flex;align-items:center}
+.heading,.tools,footer{justify-content:space-between;gap:16px;flex-wrap:wrap}
+.heading{margin-bottom:23px}
+.intro{gap:14px}
+.badge,.logo{display:grid;place-items:center;color:#3459db;background:#eaf0ff;border-radius:13px;flex:none}
+.badge{font-size:25px;width:48px;height:48px}
+.logo{width:44px;height:44px;font-size:19px;font-weight:600}
+h1{font-size:23px;letter-spacing:.4px;margin:0}
+p{font-size:13px;color:var(--muted);margin:5px 0 0;line-height:1.55;overflow-wrap:anywhere}
+.directory{border:1px solid #dfe7f2;border-radius:15px;background:white;overflow:hidden;box-shadow:0 4px 14px #22325a04}
+.tools{padding:16px 24px}
+.filters{gap:10px}
+.filters .el-input{width:264px}
+.filters .el-select{width:138px}
+button{cursor:pointer}
+nav button,.seller button{border:none;background:transparent;color:var(--muted);font:inherit}
+nav button{font-size:14px;padding:9px 14px;border-radius:8px}
+nav button span{font-size:12px;margin-left:4px}
+nav button.chosen{color:#2552d8;background:#edf2ff;font-weight:600}
+.grid{display:grid;grid-template-columns:minmax(200px,1.4fr) minmax(140px,1fr) minmax(145px,1fr) minmax(180px,1.2fr) 180px;align-items:center;gap:16px;padding:22px 26px;border-top:1px solid #edf1f7}
+.columns{background:#f6f8fc;font-size:13px;font-weight:600;color:#566b87;padding-block:13px}
+.columns span:last-child{text-align:right;padding-right:8px}
+.entry{font-size:14px}
+.entry:hover{background:#fbfcff}
+.identity{gap:12px;min-width:0}
+.description{min-width:0;overflow-wrap:anywhere}
+strong{font-size:16px}
+.tag,small{font-size:12px;color:#355cd0;background:#edf3ff;border-radius:5px;padding:2px 6px;white-space:nowrap;margin-left:7px}
+small,.tag.off,.muted .logo{color:var(--muted);background:#f1f4f8}
+.seller{font-family:Consolas,monospace}
+.seller button{display:flex;padding:4px 6px}
+.seller button:hover{color:#3459db}
+.signal{gap:8px;font-weight:500}
+.fix{font:inherit;color:inherit;padding:0;border:0;background:none}
+.fix:hover{text-decoration:underline}
+.signal i{height:7px;width:7px;background:currentColor;border-radius:50%}
+.ok{color:#078565}.warn{color:#b66209}.off,.muted{color:var(--muted)}
+.operations{gap:10px;justify-content:flex-end}
+.danger{color:#c24040}
+footer{padding:15px 26px;border-top:1px solid #edf1f7;font-size:13px;color:var(--muted);line-height:1.6}
+footer span{gap:7px}
+.compact{display:none}
+@media(max-width:1250px){.shops{padding:20px 14px}.grid{padding-inline:16px;gap:8px}}
+@media(max-width:1050px){
+.columns{display:none}.entry{grid-template-columns:1.2fr 1fr;gap:16px}.operations{grid-column:1/-1;justify-content:flex-start}
+.channel p{display:none}.compact{display:block;color:var(--muted);font-size:12px;margin-bottom:5px}
+.tools,footer{padding:14px}.filters{flex:1;min-width:0}.filters .el-input{width:auto;flex:1}.tools{display:grid;grid-template-columns:1fr}
+nav{overflow:auto}nav button{white-space:nowrap;padding:8px 6px}
 }
-
-.page-header {
-  margin-bottom: 24px;
-  text-align: center;
-}
-
-.page-title {
-  font-size: 28px;
-  font-weight: 600;
-  color: #333;
-  margin-bottom: 8px;
-}
-
-.page-subtitle {
-  font-size: 16px;
-  color: #666;
-  margin: 0;
-}
-
-.search-card,
-.content-card {
-  background: #fff;
-  border-radius: 12px;
-  padding: 24px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
-  margin-bottom: 24px;
-}
-
-.search-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  align-items: center;
-}
-
-.card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 20px;
-}
-
-.section-title {
-  font-size: 18px;
-  font-weight: 600;
-  color: #333;
-  margin: 0;
-}
-
-.shop-form .form-tip {
-  margin-left: 8px;
-  font-size: 12px;
-  color: #999;
-}
-
-.ads-box {
-  width: 100%;
-  padding: 12px 16px;
-  border: 1px solid #ebeef5;
-  border-radius: 8px;
-  background: #fafafa;
-}
-
-.ads-status {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.ads-status--on {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.ads-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.ads-row--detail {
-  font-size: 13px;
-}
-
-.ads-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  display: inline-block;
-}
-
-.ads-dot--off {
-  background: #c0c4cc;
-}
-
-.ads-dot--on {
-  background: #67c23a;
-}
-
-.ads-text {
-  font-size: 13px;
-  color: #606266;
-}
-
-.ads-label {
-  color: #909399;
-}
-
-.ads-value {
-  color: #303133;
-  word-break: break-all;
-}
-
-.ads-auth-dialog .ads-auth-tip {
-  margin: 0 0 12px;
-  font-size: 14px;
-  line-height: 1.6;
-  color: #606266;
-}
-
-.ads-auth-actions {
-  margin-top: 12px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-/* 响应式 */
-@media (max-width: 768px) {
-  .shop-page {
-    padding: 12px;
-  }
-
-  .page-title {
-    font-size: 24px;
-  }
-
-  .search-card,
-  .content-card {
-    padding: 16px;
-  }
-}
+.guide{padding:28px 36px}.guide article{display:flex;gap:16px;margin:28px 0}.guide article b{display:grid;place-items:center;width:32px;height:32px;flex:none;background:#edf3ff;border-radius:10px;color:#3459dc}.guide p{color:#637693;line-height:1.8;font-size:14px}.team{display:block;color:#257769;margin:5px 0}
 </style>

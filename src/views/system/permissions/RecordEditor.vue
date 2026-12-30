@@ -39,11 +39,17 @@
         <el-form-item :label="role ? '角色标识' : '权限码'" required>
           <el-input v-model.trim="form.code" :disabled="role && !!row" :maxlength="role ? 50 : 100" />
         </el-form-item>
-        <el-form-item v-if="role" label="管理等级" required>
+        <el-form-item v-if="role" label="角色类型">
+          <el-radio-group v-model="form.purpose" :disabled="!!row">
+            <el-radio-button value="function">功能角色</el-radio-button><el-radio-button value="shop">店铺角色</el-radio-button>
+          </el-radio-group>
+          <p>功能角色决定能做什么，店铺角色决定在哪些店铺生效。保存后不能换类型。</p>
+        </el-form-item>
+        <el-form-item v-if="role && form.purpose !== 'shop'" label="管理等级" required>
           <el-input-number v-model="form.authority_level" :disabled="admin" :min="admin ? 1 : 2" :max="99" :precision="0" />
           <p>数字越小，级别越高。1 级仅限管理员。改级会影响全部关联成员的管理范围。</p>
         </el-form-item>
-        <template v-else>
+        <template v-else-if="!role">
           <el-alert v-if="row && row.code !== form.code" title="修改权限码可能导致原有功能无法访问。" type="warning" :closable="false" />
           <el-form-item label="模块">
             <el-select v-model="form.module" filterable allow-create default-first-option clearable placeholder="选择或输入模块标识">
@@ -78,7 +84,7 @@ const admin = role && row?.code === 'admin'
 const names = { users: '人员', roles: '角色', menus: '菜单', permissions: '权限' }
 const defaults = {
   users: { account_type: 'human', username: '', nickname: '', password: '' },
-  roles: { name: '', code: '', description: '', authority_level: 3, status: 1 },
+  roles: { purpose: 'function', name: '', code: '', description: '', authority_level: 3, status: 1 },
   menus: { label: '', path: '', icon: '', sort_order: 0, status: 1, parent_id: 0, permission_id: null },
   permissions: { name: '', code: '', description: '', module: '', type: 'action' }
 }

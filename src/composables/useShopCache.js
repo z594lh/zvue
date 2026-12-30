@@ -2,34 +2,45 @@ import { ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getShopOptions } from '@/services/api.js'
 
-// 模块级缓存，跨组件共享
+// 只合并同一身份在途请求。切换账号后不复用结果。
 const shopList = ref([])
-const loaded = ref(false)
+let pending = null
+let identity = null
+function invalidate () {
+  pending = null
+  shopList.value = []
+}
 
-// 监听 ShopView 的店铺变更事件，自动清缓存
 if (typeof window !== 'undefined') {
-  window.addEventListener('shop-changed', () => {
-    loaded.value = false
+  window.addEventListener('shop-changed', invalidate)
+  window.addEventListener('erp-auth-change', invalidate)
+  window.addEventListener('storage', event => {
+    if (!event.key || event.key === 'auth_token') invalidate()
   })
 }
 
 export function useShopCache() {
+  const token = () => localStorage.getItem('auth_token')
+  if (identity !== token()) {
+    invalidate()
+    identity = token()
+  }
   const fetchShopList = async (force = false) => {
-    if (loaded.value && !force) return
-
-    try {
-      const response = await getShopOptions()
-      if (response.data.status === 'success') {
-        const list = response.data.data || []
-        shopList.value = list
-        loaded.value = true
-      } else {
-        ElMessage.error(response.data.message || '获取店铺列表失败')
-      }
-    } catch (error) {
-      console.error('获取店铺列表失败:', error)
-      ElMessage.error('获取店铺列表失败: ' + (error.response?.data?.message || error.message))
-    }
+    if (!force && pending) return pending
+    const actor = token()
+    const request = getShopOptions().then(({ data }) => {
+      if (pending !== request || actor !== token()) return
+      if (data.status !== 'success') throw new Error(data.message || '获取店铺列表失败')
+      shopList.value = data.data || []
+    }).catch(error => {
+      if (pending !== request || actor !== token()) return
+      shopList.value = []
+      ElMessage.error(error.response?.data?.message || error.message || '获取店铺列表失败')
+    }).finally(() => {
+      if (pending === request) pending = null
+    })
+    pending = request
+    return request
   }
 
   const refreshShopList = () => fetchShopList(true)
@@ -48,7 +59,7 @@ export function useShopCache() {
 
   // 通知店铺数据已变更（供 ShopView 调用的便捷方法）
   const notifyShopChanged = () => {
-    loaded.value = false
+    invalidate()
   }
 
   return { shopList, fetchShopList, refreshShopList, getShopName, defaultShopId, notifyShopChanged }
