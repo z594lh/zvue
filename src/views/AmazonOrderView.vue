@@ -54,18 +54,18 @@
         <button v-for="t in tabs" :key="t.value" :class="{ active: form.order_status === t.value }" @click="form.order_status=t.value; search()">
           {{ t.label }} <small>{{ t.count.toLocaleString() }}</small>
         </button>
-        <span>下单时间按各站点当地时间显示</span>
+        <span>按站点日期筛选 · 悬停下单时间查看北京时间</span>
       </nav>
       <el-alert v-if="error" type="error" :closable="false" :title="error" />
       <el-table v-loading="loading" :data="rows" :row-key="keyOf" height="100%" class="orders-table" empty-text="当前条件下没有订单">
-        <el-table-column label="订单信息" min-width="202">
+        <el-table-column label="订单信息" min-width="242">
           <template #default="{row}">
             <div class="order-id">
               <button @click="drawer.show(row)">{{ row.amazon_order_id }}</button>
               <button title="复制订单号" @click="copy(row.amazon_order_id)"><el-icon><CopyDocument /></el-icon></button>
             </div>
             <div class="labels"><button @click="byShop(row)">{{ row.shop_name }}</button><span>{{ marketLabel(row.marketplace_id) }}</span><span v-if="row.is_business_order">企业</span></div>
-            <time :title="row.zone">{{ stamp(row.purchase_date) }}</time>
+            <OrderPurchaseTime :value="row.purchase_date" :zone="row.zone" />
           </template>
         </el-table-column>
         <el-table-column label="商品信息" min-width="310">
@@ -126,10 +126,11 @@ import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ArrowDown, ShoppingCart, Clock, Refresh, RefreshRight, Search, Filter, Operation, CopyDocument } from '@element-plus/icons-vue'
 import { marketLabel } from '@/services/amazon/marketplaces'
+import OrderPurchaseTime from '@/components/amazon/orders/OrderPurchaseTime.vue'
 import OrderDetail from '@/components/amazon/orders/OrderDetail.vue'
 import OrderGoods from '@/components/amazon/orders/OrderGoods.vue'
 import OrderRuns from '@/components/amazon/orders/OrderRuns.vue'
-import { list, refresh, syncWeek, runs, stamp, statuses, channel, amount, keyOf } from '@/components/amazon/orders/orders'
+import { list, refresh, syncWeek, runs, statuses, channel, amount, keyOf } from '@/components/amazon/orders/orders'
 
 const route = useRoute()
 const empty = () => ({ q:'', buyer_name:'', shops:[], markets:[], fulfillment:'', order_status:'' })

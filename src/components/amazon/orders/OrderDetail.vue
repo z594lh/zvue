@@ -9,7 +9,7 @@
       <el-alert v-if="error" :closable="false" type="error" :title="error" />
       <template v-if="data">
         <div class="hero">
-          <div><b>{{ data.shop_name }} · {{ marketLabel(data.marketplace_id) }}</b><small>下单 {{ stamp(data.purchase_date) }} · {{ data.zone }}</small></div>
+          <div><b>{{ data.shop_name }} · {{ marketLabel(data.marketplace_id) }}</b><small>下单 <OrderPurchaseTime :value="data.purchase_date" :zone="data.zone" /></small></div>
           <el-tag>{{ statuses[data.order_status] || data.order_status }}</el-tag>
           <strong>{{ amount(data.order_total_amount) }} {{ data.order_total_currency_code }}</strong>
           <el-button v-if="canSync" :icon="Refresh" :loading="busy" @click="$emit('refresh',data)">刷新订单</el-button>
@@ -68,6 +68,7 @@ import { ref, computed } from 'vue'
 import { Refresh, FullScreen } from '@element-plus/icons-vue'
 import { marketLabel } from '@/services/amazon/marketplaces'
 import { detail, stamp, channel, amount, statuses } from './orders'
+import OrderPurchaseTime from './OrderPurchaseTime.vue'
 import OrderGoods from './OrderGoods.vue'
 import OrderRuns from './OrderRuns.vue'
 defineProps({ busy: Boolean, canSync: Boolean })
