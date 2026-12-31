@@ -5,6 +5,12 @@ export const display = (n, type) => {
   if(type==='count') return Number(n).toLocaleString('zh-CN')
   return decimals.format(n)+(type==='multiple'?'×':'')
 }
+export function currencyFormatter(currency) {
+  const amount = new Intl.NumberFormat('zh-CN', {
+    style:'currency', currency, currencyDisplay:currency === 'USD' ? 'narrowSymbol' : 'symbol', minimumFractionDigits:2, maximumFractionDigits:2
+  })
+  return value => value == null ? '—' : amount.format(value)
+}
 export const business = [
   ['total_sales','销售额'],['gross_profit','经营利润'],['gross_profit_rate','利润率','percent'],['order_count','订单量','count'],
   ['ad_cost','广告费'],['ad_rate','广告费率','percent'],['fba_fees','FBA 配送费'],['platform_fees','佣金'],

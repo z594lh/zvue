@@ -4,6 +4,38 @@
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width,initial-scale=1.0">
+    <% if (webpackConfig.mode === 'production') { %>
+    <script>
+      // 和入口脚本并行检查。即使旧脚本已被替换，仍可切换到新入口。
+      window.erpStartup = (async function () {
+        const url = new URL(location.href)
+        const retry = /[?&]__erp_build=[a-f0-9]+$/
+        if (retry.test(url.search)) {
+          // 本次打开最多刷新一次，路由启动前去掉临时参数。
+          url.search = url.search.replace(retry, '')
+          history.replaceState(history.state, '', url)
+          return true
+        }
+        const controller = new AbortController()
+        const timeout = setTimeout(() => controller.abort(), 1500)
+        try {
+          const response = await fetch('<%= BASE_URL %>version.json', { cache: 'no-store', signal: controller.signal })
+          if (!response.ok) return true
+          const { version } = await response.json()
+          if (typeof version === 'string' && /^[a-f0-9]{8,64}$/.test(version) && version !== '<%= compilation.hash %>') {
+            url.search += (url.search ? '&' : '?') + '__erp_build=' + version
+            location.replace(url.href)
+            return false
+          }
+        } catch {
+          // 静态版本文件不可用时继续启动。
+        } finally {
+          clearTimeout(timeout)
+        }
+        return true
+      })()
+    </script>
+    <% } %>
     <link rel="icon" href="<%= BASE_URL %>favicon.ico">
     <!-- 不同尺寸的 PNG 图标 -->
     <link rel="icon" type="image/png" sizes="96x96" href="<%= BASE_URL %>favicon-96x96.png">
