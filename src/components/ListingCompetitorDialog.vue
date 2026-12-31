@@ -6,7 +6,7 @@
       <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
       <el-alert v-if="snapshot && !snapshot.capabilities.can_edit" title="当前仅可查看，需要 Listing 编辑权限才能修改绑定。" type="info" :closable="false" />
       <el-input v-model="draft" type="textarea" :rows="6" :maxlength="2200" :disabled="!editable || saving" placeholder="B0XXXXXXXX&#10;B0YYYYYYYY" aria-label="竞品ASIN列表" />
-      <div v-if="preview.length" class="competitor-preview"><a v-for="item in preview" :key="item" :href="`https://www.amazon.com/dp/${item}`" target="_blank" rel="noopener noreferrer">{{ item }}</a></div>
+      <div v-if="preview.length" class="competitor-preview"><a v-for="item in preview" :key="item" v-bind="visit(['competitors',shopId,marketplaceId,sku,item])" :href="`https://www.amazon.com/dp/${item}`" target="_blank" rel="noopener noreferrer">{{ item }}</a></div>
       <el-checkbox v-model="collect" :disabled="!canCollect || saving">采集竞品数据</el-checkbox>
       <div class="competitor-collection-note">
         <strong>每天采集一次竞品数据，具体采集时间查看计划任务。</strong>
@@ -20,11 +20,13 @@
 </template>
 
 <script setup>
+import { useVisitMarks } from '@/composables/workspace/useVisitMarks'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getListingCompetitors, saveListingCompetitors } from '@/services/api'
+const { visit } = useVisitMarks()
 
-const props=defineProps({shopId:{type:[Number,String],required:true},sku:{type:String,required:true},asin:{type:String,default:''}})
+const props=defineProps({marketplaceId:String,shopId:{type:[Number,String],required:true},sku:{type:String,required:true},asin:{type:String,default:''}})
 const emit=defineEmits(['close','saved']),US='ATVPDKIKX0DER'
 const loading=ref(true),saving=ref(false),snapshot=ref(null),draft=ref(''),collect=ref(false),error=ref('')
 let disposed=false

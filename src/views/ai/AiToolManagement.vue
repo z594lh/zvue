@@ -11,7 +11,7 @@
         </button>
       </nav>
       <section class="tool-card"><div class="filters"><el-input v-model="keyword" placeholder="搜索工具名称、用途" clearable/><el-select v-model="group" clearable placeholder="全部类型"><el-option v-for="value in ['查询','测算','计划']" :key="value" :value="value" :label="value"/></el-select><small>{{ filtered.length }} / {{ rows.length }} 个工具</small></div>
-      <el-table :data="filtered" row-key="name"><el-table-column label="工具" min-width="205"><template #default="{row}"><strong>{{ row.label }}</strong><code>{{ row.name }}</code><small class="domain-note">{{row.category}} · {{row.topics}}</small></template></el-table-column><el-table-column label="用途与影响" min-width="330"><template #default="{row}"><p>{{ row.description }}</p><small>{{ row.effect }}</small></template></el-table-column><el-table-column label="类型" width="88"><template #default="{row}"><el-tag size="small" :type="row.required?'warning':'info'">{{ row.group }}</el-tag></template></el-table-column><el-table-column label="对AI开放" width="120"><template #default="{row}"><el-tooltip :content="row.required?'计划提交是必要能力，不可关闭':'点击编辑后确认开关，仅影响后续新任务'" placement="top"><el-tag :type="row.enabled?'success':'info'">{{ row.enabled?'已开放':'已关闭' }}</el-tag></el-tooltip></template></el-table-column><el-table-column label="管理 / 查看" width="210"><template #default="{row}"><el-button link type="primary" @click="edit(row)">说明 / 参数</el-button><el-button v-if="!row.required" link type="primary" @click="edit(row,'data')">查看数据</el-button><small v-else>非查询工具，不可试运行</small></template></el-table-column></el-table>
+      <el-table :data="filtered" row-key="name"><el-table-column label="工具" min-width="205"><template #default="{row}"><strong>{{ row.label }}</strong><code>{{ row.name }}</code><small class="domain-note">{{row.category}} · {{row.topics}}</small></template></el-table-column><el-table-column label="用途与影响" min-width="330"><template #default="{row}"><p>{{ row.description }}</p><small>{{ row.effect }}</small></template></el-table-column><el-table-column label="类型" width="88"><template #default="{row}"><el-tag size="small" :type="row.required?'warning':'info'">{{ row.group }}</el-tag></template></el-table-column><el-table-column label="对AI开放" width="120"><template #default="{row}"><el-tooltip :content="row.required?'计划提交是必要能力，不可关闭':'点击编辑后确认开关，仅影响后续新任务'" placement="top"><el-tag :type="row.enabled?'success':'info'">{{ row.enabled?'已开放':'已关闭' }}</el-tag></el-tooltip></template></el-table-column><el-table-column label="管理 / 查看" width="210"><template #default="{row}"><el-button link type="primary" @click="edit(row)">说明 / 参数</el-button><el-button v-if="!row.required" link type="primary" v-bind="visit(['tool',row.name])" @click="edit(row,'data')">查看数据</el-button><small v-else>非查询工具，不可试运行</small></template></el-table-column></el-table>
     </section></el-tab-pane><el-tab-pane label="调用统计" name="statistics"><AiToolStatistics v-if="tab==='statistics'"/></el-tab-pane></el-tabs>
     <el-dialog v-model="visible" :title="chosen?.label || '工具'" width="min(1180px, calc(100% - 24px))" top="4vh" append-to-body destroy-on-close :close-on-click-modal="false" class="tool-management-dialog">
       <template v-if="chosen"><div class="tool-identity"><code>{{ chosen.name }}</code><el-tag size="small" type="info">{{ chosen.group }}工具</el-tag><small>说明版本 {{ chosen.revision }} · 查看与保存不调用AI</small></div>
@@ -25,12 +25,14 @@
 </template>
 
 <script setup>
+import { useVisitMarks } from '@/composables/workspace/useVisitMarks'
 import { computed, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { usePlatformAccess } from '@/services/ai/usePlatformAccess'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import { getAiTools, updateAiTool } from '@/services/api'
 import AiToolStatistics from '@/components/AiToolStatistics.vue'
+const { visit } = useVisitMarks()
 const domain=ref('全部')
 const categories=['全部','商品','经营','广告','库存','物流','竞品','综合']
 const belongs=(row,key)=>key==='全部'||row.category===key||(key==='库存' && row.name==='get_asin_overview')

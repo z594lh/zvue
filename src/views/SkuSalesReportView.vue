@@ -10,9 +10,8 @@
         <p class="page-subtitle">按 SKU 维度汇总每日库存、销量、广告、售价与利润</p>
       </div>
       <div class="header-actions">
-        <el-select v-model="selectedShop" placeholder="全部店铺" clearable style="width:160px" @change="handleSearch">
-          <el-option label="全部店铺" :value="null" />
-          <el-option v-for="shop in shopList" :key="shop.id" :label="shop.shop_name" :value="shop.id" />
+        <el-select v-model="selectedShop" multiple filterable collapse-tags collapse-tags-tooltip placeholder="全部店铺" clearable style="width:245px" @change="handleSearch">
+          <el-option v-for="shop in shopList" :key="shop.id" :label="shop.shop_name+' · '+marketLabel(shop.marketplace_id)" :value="shop.id" />
         </el-select>
       </div>
     </div>
@@ -54,6 +53,9 @@
       </div>
     </div>
 
+    <el-alert v-if="skipped.length" :title="'站点未支持或配置待核对，未统计：'+skipped.join('、')" :closable="false" type="warning"/>
+    <el-alert v-if="summary.first_day && summary.first_day!==summary.last_day" type="warning" :closable="false"
+      :title="'各 SKU 的最新快照日期不同（'+summary.first_day+' 至 '+summary.last_day+'），下方按各自快照汇总，请留意每行日期。'"/>
     <!-- 汇总指标卡 -->
     <div class="summary-cards">
       <div class="summary-card card-total">
@@ -105,7 +107,7 @@
         <div class="card-body">
           <div class="card-label">30天总利润</div>
           <div class="card-value">${{ formatNumber(summary.total_profit_30d) }}</div>
-          <div class="card-sub">平均利润率 {{ formatPercent(summary.avg_profit_rate_30d) }}</div>
+          <div class="card-sub">利润率 {{ formatPercent(summary.avg_profit_rate_30d) }}</div>
         </div>
       </div>
     </div>
@@ -125,9 +127,10 @@
           border
         >
           <!-- 产品信息：固定左侧 -->
-          <el-table-column label="产品信息" fixed="left" align="center" width="220">
+          <el-table-column label="产品信息" fixed="left" align="center" width="250">
             <template #default="scope">
               <div class="product-cell">
+                <ShopLabel :row="scope.row"/>
                 <div class="product-name" :title="scope.row.product_name">{{ scope.row.product_name || '-' }}</div>
                 <div class="product-code">{{ scope.row.asin || '-' }} / {{ scope.row.sku || '-' }}</div>
                 <div class="product-meta">
@@ -271,7 +274,7 @@
           <!-- 操作：固定右侧 -->
           <el-table-column label="操作" align="center" width="110" fixed="right">
             <template #default="scope">
-              <el-button type="primary" link size="small" :disabled="loading || !scope.row.sku" @click="handleOpenDaily(scope.row)"><el-icon><Calendar /></el-icon> 每日数据</el-button>
+              <el-button type="primary" link size="small" :disabled="loading || !scope.row.sku" v-bind="visit(['sku-daily',scope.row.shop_id,scope.row.marketplace_id,scope.row.sku,scope.row.report_date])" @click="handleOpenDaily(scope.row)"><el-icon><Calendar /></el-icon> 每日数据</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -296,8 +299,12 @@
 </template>
 
 <script>
-import { ref, reactive, computed, onMounted, onDeactivated, watch } from 'vue'
+import { useVisitMarks } from '@/composables/workspace/useVisitMarks'
+import { ref, reactive, computed, onBeforeUnmount, watch } from 'vue'
+import { useReportTab } from '@/components/reports/useReportTab'
 import { ElMessage } from 'element-plus'
+import ShopLabel from '@/components/reports/ShopLabel.vue'
+import {marketLabel} from '@/services/amazon/marketplaces'
 import SkuSalesDaily from '@/components/SkuSalesDaily.vue'
 import SkuInventoryDecision from '@/components/SkuInventoryDecision.vue'
 import { recoveryToneStyle } from '@/services/skuInventoryDecision.js'
@@ -306,18 +313,18 @@ import {
   Search, Download, CircleClose, Calendar, QuestionFilled
 } from '@element-plus/icons-vue'
 import {
-  getShopOptions,
   getSkuSalesList
 } from '@/services/api.js'
 
 export default {
   name: 'SkuSalesReportView',
   components: {
+    ShopLabel,
     ShoppingCart, Box, OfficeBuilding, Coin, Wallet, Money,
     Search, Download, CircleClose, Calendar, QuestionFilled, SkuSalesDaily, SkuInventoryDecision
   },
   setup() {
-    const selectedShop = ref(null)
+    const selectedShop = ref([]), skipped=ref([])
     const shopList = ref([])
     const keyword = ref('')
     const sku = ref('')
@@ -420,66 +427,6 @@ export default {
       return { background: '#f3f4f6', color: '#374151', fontWeight: 600, fontSize: '12px' }
     }
 
-    const computeSummary = () => {
-      const data = list.value
-      const s = {
-        total_stock: 0,
-        total_sales_30d: 0,
-        total_sales_ad_30d: 0,
-        total_sales_natural_30d: 0,
-        total_ad_revenue_30d: 0,
-        total_natural_revenue_30d: 0,
-        total_ad_cost_30d: 0,
-        total_profit_30d: 0,
-        profit_rate_sum: 0,
-        profit_rate_count: 0,
-        acos_sum: 0,
-        acos_count: 0,
-        tacos_sum: 0,
-        tacos_count: 0
-      }
-      data.forEach(row => {
-        s.total_stock += Number(row.stock || 0)
-        s.total_sales_30d += Number(row.sales_30d || 0)
-        s.total_sales_ad_30d += Number(row.sales_ad_30d || 0)
-        s.total_sales_natural_30d += Number(row.sales_natural_30d || 0)
-        s.total_ad_revenue_30d += Number(row.ad_revenue_30d || 0)
-        s.total_natural_revenue_30d += Number(row.natural_revenue_30d || 0)
-        s.total_ad_cost_30d += Number(row.ad_cost_30d || 0)
-        s.total_profit_30d += Number(row.profit_30d || 0)
-        const rate = Number(row.profit_rate_30d || 0)
-        if (rate !== 0 || row.profit_30d !== 0) {
-          s.profit_rate_sum += rate
-          s.profit_rate_count++
-        }
-        const acos = Number(row.acos || 0)
-        if (acos > 0) { s.acos_sum += acos; s.acos_count++ }
-        const tacos = Number(row.tacos || 0)
-        if (tacos > 0) { s.tacos_sum += tacos; s.tacos_count++ }
-      })
-      summary.total_stock = s.total_stock
-      summary.total_sales_30d = s.total_sales_30d
-      summary.total_sales_ad_30d = s.total_sales_ad_30d
-      summary.total_sales_natural_30d = s.total_sales_natural_30d
-      summary.total_revenue_30d = s.total_ad_revenue_30d + s.total_natural_revenue_30d
-      summary.total_ad_revenue_30d = s.total_ad_revenue_30d
-      summary.total_natural_revenue_30d = s.total_natural_revenue_30d
-      summary.total_ad_cost_30d = s.total_ad_cost_30d
-      summary.total_profit_30d = s.total_profit_30d
-      summary.avg_profit_rate_30d = s.profit_rate_count > 0 ? s.profit_rate_sum / s.profit_rate_count : 0
-      summary.avg_acos = s.acos_count > 0 ? s.acos_sum / s.acos_count : 0
-      summary.avg_tacos = s.tacos_count > 0 ? s.tacos_sum / s.tacos_count : 0
-    }
-
-    const fetchShops = async () => {
-      try {
-        const res = await getShopOptions()
-        if (res.data.status === 'success') {
-          shopList.value = res.data.data || []
-        }
-      } catch (e) { console.error(e) }
-    }
-
     const fetchSkuSalesData = async () => {
       const version = ++requestVersion
       dailyDetails.value?.close()
@@ -489,21 +436,26 @@ export default {
         const params = {
           keyword: keyword.value,
           sku: sku.value,
-          shop_id: selectedShop.value,
+          shop_id: selectedShop.value.join(','),
           sort_by: sortBy.value,
           sort_dir: sortDir.value,
           page: page.value,
           page_size: pageSize.value
         }
         const res = await getSkuSalesList(params)
-        if (version===requestVersion && res.data.status === 'success') {
-          list.value = res.data.data.list || []
-          total.value = res.data.data.total || 0
-          computeSummary()
-        }
+        if (version!==requestVersion) return
+        if (res.data.status!=='success') throw new Error('SKU 报表不可用')
+        list.value = res.data.data.list || []
+        total.value = res.data.data.total || 0
+        Object.assign(summary,res.data.data.summary)
+        shopList.value=res.data.data.shops
+        skipped.value=res.data.data.skipped
       } catch (e) {
-        console.error(e)
-        if (version===requestVersion) ElMessage.error('获取 SKU 销售数据失败')
+        if (version===requestVersion) {
+          list.value=[];total.value=0;shopList.value=[];skipped.value=[]
+          Object.keys(summary).forEach(k=>summary[k]=null)
+          ElMessage.error('获取 SKU 销售数据失败')
+        }
       } finally {
         if (version===requestVersion) loading.value = false
       }
@@ -518,13 +470,13 @@ export default {
         sortBy.value = 'sales_30d'
         sortDir.value = 'desc'
       }
-      page.value = 1
-      fetchSkuSalesData()
+      if(page.value!==1)page.value=1
+      else fetchSkuSalesData()
     }
 
     const handleSearch = () => {
-      page.value = 1
-      fetchSkuSalesData()
+      if(page.value!==1)page.value=1
+      else fetchSkuSalesData()
     }
 
     const handleExport = () => {
@@ -532,30 +484,28 @@ export default {
     }
 
     const handleReset = () => {
-      selectedShop.value = null
+      selectedShop.value = []
       keyword.value = ''
       sku.value = ''
       selectedWindows.value = ['1d', '7d', '30d']
-      page.value = 1
       sortBy.value = 'sales_30d'
       sortDir.value = 'desc'
-      fetchSkuSalesData()
+      handleSearch()
     }
 
     const handleOpenDaily = row => { if (!loading.value) dailyDetails.value?.open(row, selectedShop.value, shopList.value) }
-    onDeactivated(() => { requestVersion++;loading.value=false;dailyDetails.value?.close();decisionDetails.value?.close() })
-
-    watch([page, pageSize], () => {
-      fetchSkuSalesData()
+    const tab=useReportTab(handleSearch,()=>{
+      requestVersion++
+      dailyDetails.value?.close()
+      decisionDetails.value?.close()
+      selectedShop.value=[];shopList.value=[];list.value=[];skipped.value=[];total.value=0
+      Object.keys(summary).forEach(k=>summary[k]=null)
     })
-
-    onMounted(() => {
-      fetchShops()
-      fetchSkuSalesData()
-    })
+    watch([page,pageSize],()=>{if(tab.isActive())fetchSkuSalesData()})
+    onBeforeUnmount(()=>requestVersion++)
 
     return {
-      selectedShop, shopList,
+      visit: useVisitMarks().visit, marketLabel, skipped, selectedShop, shopList,
       keyword, sku, sortBy, sortDir,
       page, pageSize, total, list, loading,
       allWindows, selectedWindows, displayWindows, windows, windowLabels, toggleWindow,

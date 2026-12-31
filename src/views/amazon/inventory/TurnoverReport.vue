@@ -3,8 +3,11 @@
     <div class="caption">
       <span>基于最近同步的库存 · 销量截至 {{ dates(data.sales_dates) }}（站点日期） · 成本核算日期 {{ dates(data.cost_dates) }}</span>
       <div class="tools">
+        <el-select v-model="shopId" filterable clearable placeholder="全部店铺" style="width:215px">
+          <el-option v-for="s in shops" :key="s.id" :label="s.shop_name+' · '+marketLabel(s.marketplace_id)" :value="s.id"/>
+        </el-select>
         <el-button v-if="access.policy && shopId" @click="policy={sku:'',shop_id:shopId}">店铺策略</el-button>
-        <el-button v-if="access.generate" title="按最近库存重新核算成本和周转，不发送预警" :loading="generating" @click="rebuild">重新生成周转报表</el-button>
+        <el-button v-if="access.generate && (shopId || data.can_generate_all)" title="按最近库存重新核算成本和周转，不发送预警" :loading="generating" @click="rebuild">重新生成周转报表</el-button>
         <el-button :icon="Refresh" @click="load">刷新</el-button>
       </div>
     </div>
@@ -55,7 +58,7 @@
           <template #default="{row:r}">
             <div class="identity">
               <strong :title="r.product_name">{{r.product_name}}</strong>
-              <div class="codes"><span v-if="!shopId">{{r.shop_name}}</span><span>{{r.sku}}</span><span>{{r.asin}}</span></div>
+              <div class="codes"><ShopLabel :row="r"/><span>{{r.sku}}</span><span>{{r.asin}}</span></div>
             </div>
           </template>
         </el-table-column>
@@ -74,7 +77,7 @@
         </el-table-column>
         <el-table-column v-if="access.inventory" label="操作" fixed="right" align="center" :width="access.policy?116:80">
           <template #default="{row:r}">
-            <button class="link" @click="detail=r">详情</button>
+            <button class="link" v-bind="visit(['turnover',r.shop_id,r.marketplace_id,r.sku])" @click="detail=r">详情</button>
             <button v-if="access.policy && r.catalog_state==='active'" class="link" @click="policy=r">策略{{r.custom?'·':''}}</button>
           </template>
         </el-table-column>
@@ -92,12 +95,25 @@
 import {computed,reactive,ref,watch,onMounted,onBeforeUnmount,onDeactivated,defineAsyncComponent} from 'vue'
 import {Search,Refresh,Operation} from '@element-plus/icons-vue'
 import {ElMessage} from 'element-plus'
-import {generateInventoryTurnover} from '@/services/api'
+import {useVisitMarks} from '@/composables/workspace/useVisitMarks'
+import ShopLabel from '@/components/reports/ShopLabel.vue'
+import {marketLabel} from '@/services/amazon/marketplaces'
+import {getShopOptions,generateInventoryTurnover} from '@/services/api'
 import {hasPermission} from '@/composables/usePermission'
 import {analysis,classification,defaults,display,fmt,labels,message,reportViews,risks,tips} from './workspace'
 const InventoryDetail=defineAsyncComponent(()=>import('./InventoryDetail.vue'))
 const InventoryPolicy=defineAsyncComponent(()=>import('./InventoryPolicy.vue'))
-const props=defineProps({shopId:Number})
+const {visit}=useVisitMarks()
+const shops=ref([]),shopId=ref(null)
+async function shopOptions(){
+  const id=++optionsVersion
+  shops.value=[]
+  try{
+    const result=await getShopOptions()
+    if(id===optionsVersion)shops.value=result.data.data
+  }catch{if(id===optionsVersion)ElMessage.warning('店铺选项读取失败，请刷新')}
+}
+let optionsVersion=0
 const access=reactive({})
 const detail=ref(null),policy=ref(null),table=ref(null)
 const word=ref(''),loading=ref(false),generating=ref(false),error=ref(''),data=ref({})
@@ -121,7 +137,7 @@ async function load(){
   const id=++sequence
   loading.value=true;error.value=''
   try{
-    const result=await analysis({...q,shop_id:props.shopId||undefined})
+    const result=await analysis({...q,shop_id:shopId.value||undefined})
     if(id!==sequence)return
     if(!result.list.length&&result.total&&q.page>1)return first()
     data.value=result
@@ -145,6 +161,8 @@ function changeView(v){
 function close(){detail.value=null;policy.value=null}
 function refreshAccess(){
   close()
+  const changedShop=shopId.value!=null
+  shopId.value=null
   access.inventory=hasPermission('amazon_inventory:page')
   access.policy=access.inventory && hasPermission('amazon_inventory:policy')
   access.inbound=hasPermission('amazon_inbound_plans:page')
@@ -152,25 +170,33 @@ function refreshAccess(){
   if(!access.inventory)q.view='turnover'
   columns.value=defaults[q.view].slice()
   data.value={}
-  if(hasPermission('reports:page'))reset()
-  else{sequence++;loading.value=false;error.value='没有报表查看权限'}
+  if(hasPermission('reports:page')){
+    shopOptions()
+    if(!changedShop)reset()
+  }else{
+    sequence++;optionsVersion++;shops.value=[]
+    loading.value=false;error.value='没有报表查看权限'
+  }
 }
 async function rebuild(){
   if(generating.value)return
   generating.value=true
   try{
-    const shop=props.shopId
+    const shop=shopId.value
     const res=await generateInventoryTurnover({shop_id:shop||null})
-    if(shop!==props.shopId)return
+    if(shop!==shopId.value)return
     if(!res.data?.data?.shops_processed){ElMessage.warning('没有可重算的启用店铺');return}
     ElMessage.success('周转报表已生成');load()
   }catch(e){ElMessage.error(message(e))}
   finally{generating.value=false}
 }
-watch(()=>props.shopId,()=>{close();data.value={};reset()})
+watch(()=>shopId.value,()=>{
+  if(!hasPermission('reports:page'))return
+  close();data.value={};reset()
+})
 onMounted(()=>{refreshAccess();window.addEventListener('erp-auth-change',refreshAccess)})
 onDeactivated(close)
-onBeforeUnmount(()=>{sequence++;window.removeEventListener('erp-auth-change',refreshAccess)})
+onBeforeUnmount(()=>{optionsVersion++;sequence++;window.removeEventListener('erp-auth-change',refreshAccess)})
 </script>
 <style scoped src="./inventory.css"></style>
 <style scoped>

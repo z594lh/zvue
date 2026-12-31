@@ -93,7 +93,13 @@ async function show(row, section = 'basic') {
   } catch { if (current === seq) error.value = '读取失败，请检查订单归属或访问权限。' }
   finally { if (current === seq) loading.value = false }
 }
-defineExpose({ show, reload(row) { if (open.value && row.shop_id === order.value.shop_id && row.amazon_order_id === order.value.amazon_order_id) return show(row,tab.value) } })
+function clear() {
+  seq++
+  open.value = loading.value = false
+  order.value = data.value = null
+  error.value = ''
+}
+defineExpose({ show, clear, reload(row) { if (open.value && row.shop_id === order.value.shop_id && row.amazon_order_id === order.value.amazon_order_id) return show(row,tab.value) } })
 </script>
 <style scoped>
 .heading,.hero{display:flex;align-items:center;gap:14px;color:#213b60;flex-wrap:wrap}

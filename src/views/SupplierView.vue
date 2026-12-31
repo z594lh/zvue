@@ -85,7 +85,7 @@
           <template #default="scope">
             <a
               v-if="scope.row.shop_address"
-              :href="scope.row.shop_address"
+              v-bind="visit(['supplier',scope.row.id])" :href="scope.row.shop_address"
               target="_blank"
               class="shop-link"
             >{{ scope.row.shop_address }}</a>
@@ -192,6 +192,7 @@
 </template>
 
 <script>
+import { useVisitMarks } from '@/composables/workspace/useVisitMarks'
 import { ref, reactive, onMounted } from 'vue'
 import { useListQuerySync } from '@/composables/useListQuerySync.js'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -450,6 +451,7 @@ export default {
     })
 
     return {
+      visit: useVisitMarks().visit,
       loading,
       submitLoading,
       dialogVisible,

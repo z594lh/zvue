@@ -8,7 +8,7 @@
       <el-table :data="rows" v-loading="loading" class="managed-table" row-key="id" @row-click="openChat">
         <el-table-column label="托管商品" min-width="320"><template #default="{row}"><div class="managed-product"><el-image v-if="row.main_image_url" :src="row.main_image_url" fit="contain" loading="lazy" /><span v-else class="image-fallback">商品</span><div><strong>{{ row.product_name || row.products?.[0]?.item_name || '商品资料暂不可用' }}</strong><p>{{ row.asin }} <span>｜ {{ row.shop_name }}</span></p><small>{{ row.skus.join(' / ') || '有效Listing已移除，运行时会记录异常' }}</small></div></div></template></el-table-column>
         <el-table-column label="状态" width="110"><template #default="{row}"><el-tag :type="!row.enabled?'info':row.ownership_consistent===false?'warning':'success'">{{ !row.enabled?'已暂停':row.ownership_consistent===false?'归属待同步':'托管中' }}</el-tag><p v-if="row.executor_status===0" class="table-note" style="color:#d45c5c">AI账号已停用</p></template></el-table-column>
-        <el-table-column label="AI人员 / 绩效归属" min-width="240"><template #default="{row}"><strong>{{ row.executor_name || '尚未绑定AI账号' }}</strong><el-tag v-if="row.executor_user_id" size="small" effect="plain" style="margin-left:7px">AI运营</el-tag><p class="table-note">人工启用：{{ row.initiated_by_name || '—' }}</p><div v-for="owner in row.ownership" :key="owner.sku" class="table-note">{{ row.ownership.length>1?owner.sku+'：':'' }}当前 {{ owner.current_owner || '未分配' }}<template v-if="owner.has_scheduled"><br>{{ owner.effective_date }} 起 → {{ owner.scheduled_owner || '解除分配' }}</template></div><el-button v-if="row.executor_user_id && canViewAll" link type="primary" @click.stop="viewPerformance(row)">查看AI绩效</el-button></template></el-table-column>
+        <el-table-column label="AI人员 / 绩效归属" min-width="240"><template #default="{row}"><strong>{{ row.executor_name || '尚未绑定AI账号' }}</strong><el-tag v-if="row.executor_user_id" size="small" effect="plain" style="margin-left:7px">AI运营</el-tag><p class="table-note">人工启用：{{ row.initiated_by_name || '—' }}</p><div v-for="owner in row.ownership" :key="owner.sku" class="table-note">{{ row.ownership.length>1?owner.sku+'：':'' }}当前 {{ owner.current_owner || '未分配' }}<template v-if="owner.has_scheduled"><br>{{ owner.effective_date }} 起 → {{ owner.scheduled_owner || '解除分配' }}</template></div><el-button v-if="row.executor_user_id && canViewAll" link type="primary" v-bind="visit(['performance',row.shop_id,row.executor_user_id,row.id])" @click.stop="viewPerformance(row)">查看AI绩效</el-button></template></el-table-column>
         <el-table-column label="最近优化" min-width="220"><template #default="{row}"><template v-if="row.latest_run"><strong>{{ row.latest_run.run_date }} · {{ stateName(row.latest_run.status) }}</strong>
           <el-button v-if="row.latest_run.summary.pending_approval?.length" type="warning" plain size="small" @click.stop="openDetail(row.latest_run)">待审批 {{ row.latest_run.summary.pending_approval.length }} 项</el-button><p class="table-note">已确认 {{ row.latest_run.summary.confirmed_count || 0 }} 项 · 当前保留观察 {{ row.active_observation_count }} 项</p></template><span v-else class="table-note">尚未运行 · 等待18:30或手动触发</span></template></el-table-column>
         <el-table-column label="操作" width="270" :fixed="wideScreen?'right':false">
@@ -54,6 +54,7 @@
 </template>
 
 <script setup>
+import { useVisitMarks } from '@/composables/workspace/useVisitMarks'
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Clock, VideoPlay, QuestionFilled, ChatDotRound } from '@element-plus/icons-vue'
@@ -62,6 +63,7 @@ import AiOperationDetail from '@/components/AiOperationDetail.vue'
 import OperatorConversation from '@/components/ai/conversation/OperatorConversation.vue'
 import {minimize} from '@/components/ai/conversation/assistant'
 import { getUserPermissions, getAiOperationsOptions, getAiManagedAsins, addAiManagedAsin, updateAiManagedAsin, getAiManagedRuns, runAiManagedAsin } from '@/services/api.js'
+const { visit } = useVisitMarks()
 const router=useRouter(),userCodes=getUserPermissions(),canViewAll=userCodes.includes('performance:view_all'),canAssign=userCodes.includes('ai_operations:manage')
 /** 跳到同店铺、同AI人员的绩效筛选，不更改绩效数据或重新分析。 */
 function viewPerformance(row){router.push({path:'/performance',query:{shop_id:String(row.shop_id),user_id:String(row.executor_user_id)}})}

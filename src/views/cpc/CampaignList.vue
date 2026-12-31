@@ -90,7 +90,7 @@
               <td><el-checkbox :disabled="!canManageCpc" v-model="row._selected" /></td>
               <td>
                 <div class="cell-campaign">
-                  <a class="link-campaign" @click="goToCampaignDetail(row)">{{ row.name }}</a>
+                  <a v-bind="visit(['campaign',shopId,row.campaign_id])" class="link-campaign" @click="goToCampaignDetail(row)">{{ row.name }}</a>
                   <div class="campaign-asins">
                     <a v-for="(asin, idx) in row.campaigns_asin || []" :key="idx" class="link-asin" @click.stop>{{ asin }}</a>
                   </div>
@@ -184,6 +184,7 @@
 </template>
 
 <script setup>
+import { useVisitMarks } from '@/composables/workspace/useVisitMarks'
 import { canManageCpc, useCpcTableAccess, cpcWriteError } from '@/composables/useCpcAccess'
 /* eslint-disable no-undef */
 import { ref, reactive, computed, onMounted, watch } from 'vue'
@@ -195,6 +196,7 @@ import AnalysisDialog from '@/components/cpc/AnalysisDialog.vue'
 import { getCpcCampaigns, updateCpcCampaign } from '@/services/cpc'
 import { exportToCSV } from '@/utils/export'
 import { useCpcDateRange } from '@/composables/useCpcDateRange'
+const { visit } = useVisitMarks()
 
 const router = useRouter()
 const shopId = ref(null)

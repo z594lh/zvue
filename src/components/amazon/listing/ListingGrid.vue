@@ -40,7 +40,7 @@
                 <div v-else class="placeholder"><el-icon><Goods /></el-icon></div>
                 <div class="identity">
                   <div class="title-line">
-                    <button class="name" :title="row.product_name || row.item_name" @click="go('overview',row)">{{ row.product_name || row.item_name || row.sku }}</button>
+                    <button class="name" :title="row.product_name || row.item_name" v-bind="indicator(detailKey(row))" @click="go('overview',row)">{{ row.product_name || row.item_name || row.sku }}</button>
                     <span v-if="row.brand" class="brand-chip" :title="row.brand">{{ row.brand }}</span>
                     <span class="market-chip">{{ marketLabel(row.marketplace_id) }}</span>
                     <span v-if="row.shop_name" class="shop-chip" :title="row.shop_name">{{ row.shop_name }}</span>
@@ -50,7 +50,7 @@
                     <span v-if="row.kind==='parent'" class="parent">父体</span>
                     <button title="复制 SKU" @click="copy(row.sku)">{{ row.sku }} <el-icon><CopyDocument/></el-icon></button>
                     <template v-if="row.asin">
-                      <a v-if="row.amazon_url" :href="row.amazon_url" target="_blank" rel="noopener">{{ row.asin }}</a>
+                      <a v-if="row.amazon_url" v-bind="visit(['asin',row.shop_id,row.marketplace_id,row.asin])" :href="row.amazon_url" target="_blank" rel="noopener">{{ row.asin }}</a>
                       <span v-else>{{ row.asin }}</span>
                       <button @click="copy(row.asin)" aria-label="复制 ASIN"><el-icon><CopyDocument /></el-icon></button>
                     </template>
@@ -78,16 +78,16 @@
               <template v-else-if="c.key==='competitor_asins'">
                 <div v-if="row.competitor_asins?.length" class="rivals">
                   <template v-for="asin in row.competitor_asins.slice(0,2)" :key="asin">
-                    <a v-if="competitorUrl(row,asin)" :href="competitorUrl(row,asin)" target="_blank" rel="noopener noreferrer"
+                    <a v-if="competitorUrl(row,asin)" v-bind="competitorVisit(row,asin)" :href="competitorUrl(row,asin)" target="_blank" rel="noopener noreferrer"
                        :title="marketLabel(row.marketplace_id)+' · 打开竞品 '+asin">{{ asin }} <el-icon><TopRight /></el-icon></a>
                     <span v-else>{{ asin }}</span>
                   </template>
                   <el-popover v-if="row.competitor_asins.length>2" trigger="click" placement="bottom-start" :width="218">
-                    <template #reference><button class="rival-count" type="button">另 {{ row.competitor_asins.length-2 }} 个 <el-icon><ArrowDown /></el-icon></button></template>
+                    <template #reference><button class="rival-count" v-bind="indicator(rivalsKey(row))" type="button">另 {{ row.competitor_asins.length-2 }} 个 <el-icon><ArrowDown /></el-icon></button></template>
                     <div class="rival-title">{{ marketLabel(row.marketplace_id) }} · 全部竞品 ({{ row.competitor_asins.length }})</div>
                     <div class="rivals rival-list">
                       <template v-for="asin in row.competitor_asins" :key="asin">
-                        <a v-if="competitorUrl(row,asin)" :href="competitorUrl(row,asin)" target="_blank" rel="noopener noreferrer">{{ asin }} <el-icon><TopRight /></el-icon></a>
+                        <a v-if="competitorUrl(row,asin)" v-bind="competitorVisit(row,asin)" :href="competitorUrl(row,asin)" target="_blank" rel="noopener noreferrer">{{ asin }} <el-icon><TopRight /></el-icon></a>
                         <span v-else>{{ asin }}</span>
                       </template>
                     </div>
@@ -100,11 +100,11 @@
             </td>
             <td class="actions">
               <div class="action-strip">
-                <button class="detail-btn" @click="go('overview',row)">详情</button>
+                <button class="detail-btn" v-bind="indicator(detailKey(row))" @click="go('overview',row)">详情</button>
                 <button class="edit-price" v-if="canPrice(row)" @click="go('edit-price',row)">改价</button>
                 <button class="detail-btn" v-else @click="go('price',row)">报价</button>
               <el-dropdown trigger="click" @command="cmd=>go(cmd,row)">
-                <button class="more" aria-label="更多操作">更多 <el-icon><ArrowDown /></el-icon></button>
+                <button class="more" v-bind="indicator(keywordKey(row))" aria-label="更多操作">更多 <el-icon><ArrowDown /></el-icon></button>
                 <template #dropdown><el-dropdown-menu>
                   <el-dropdown-item command="text">{{ access.edit?'编辑文案':'查看文案' }}</el-dropdown-item>
                   <el-dropdown-item command="images">图片管理</el-dropdown-item>
@@ -112,7 +112,7 @@
                   <el-dropdown-item command="price">查看报价与促销</el-dropdown-item>
                   <el-dropdown-item command="variants" v-if="row.kind!=='single'">查看变体</el-dropdown-item>
                   <el-dropdown-item command="competitors" divided v-if="row.asin">竞品管理</el-dropdown-item>
-                  <el-dropdown-item command="keyword" v-if="row.asin && access.keyword && row.marketplace_id==='ATVPDKIKX0DER'">关键词反查</el-dropdown-item>
+                  <el-dropdown-item command="keyword" v-bind="indicator(keywordKey(row))" v-if="row.asin && access.keyword && row.marketplace_id==='ATVPDKIKX0DER'">关键词反查</el-dropdown-item>
                   <el-dropdown-item command="assistant" v-if="row.asin && access.ai && row.kind!=='parent'">询问个人助手</el-dropdown-item>
                   <el-dropdown-item command="history">修改记录</el-dropdown-item>
                   <el-dropdown-item command="sync" v-if="access.sync" :disabled="!!syncing" divided>从亚马逊同步</el-dropdown-item>
@@ -129,15 +129,28 @@
   </div>
 </template>
 <script setup>
+import { useVisitMarks } from '@/composables/workspace/useVisitMarks'
 import { marketLabel } from '@/services/amazon/marketplaces'
 import { ref, computed, reactive, watch } from 'vue'
 import { ArrowDown, ArrowUp, ArrowRight, CopyDocument, Goods, Operation, Picture, TopRight } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import ListingPrices from './ListingPrices.vue'
+const { visit, indicator, mark } = useVisitMarks()
 
 const props = defineProps({ rows:Array, grouped:Boolean, access:Object, viewer:Number, syncing:String, loading:Boolean })
 const emit = defineEmits(['action'])
-const go = (action,row) => emit('action',action,row)
+const detailKey = row => ['listing',row.shop_id,row.marketplace_id,row.sku]
+const keywordKey = row => ['keyword',row.shop_id,row.marketplace_id,row.sku]
+const rivalsKey = row => ['competitors',row.shop_id,row.marketplace_id,row.sku]
+function competitorVisit(row,asin) {
+  const hidden = !row.competitor_asins.slice(0,2).includes(asin)
+  return visit([...rivalsKey(row),asin], { group: hidden ? rivalsKey(row) : undefined })
+}
+function go(action,row) {
+  if (action === 'overview') mark(detailKey(row))
+  if (action === 'keyword') mark(keywordKey(row))
+  emit('action',action,row)
+}
 const scroller = ref(null)
 const folded = reactive(new Set())
 const family = r => {

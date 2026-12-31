@@ -22,7 +22,7 @@
         <template #default="{row}"><span :class="{muted:row.business==null}">{{ status(row) }}</span></template>
       </el-table-column>
       <el-table-column label="来源" width="76" fixed="right">
-        <template #default="{row}"><el-button link type="primary" @click="$emit('open',row)">明细</el-button></template>
+        <template #default="{row}"><el-button link type="primary" v-bind="sourceIndicator(row)" @click="$emit('open',row)">明细</el-button></template>
       </el-table-column>
     </el-table>
     <div class="toolbar footer">
@@ -33,10 +33,12 @@
   </section>
 </template>
 <script setup>
+import { useFinanceVisits } from './useFinanceVisits'
 import { ref, computed, onBeforeUnmount } from 'vue'
 import { finance, money } from '@/services/finance/shopFinance'
 const props = defineProps({ data: Object, params: Object })
 defineEmits(['open'])
+const { sourceIndicator } = useFinanceVisits(props)
 const full = [props.params.start, props.params.end]
 const columns = { business:'经营净额', finance:'平台净收入', delta:'调整额', residual:'未解释差额' }
 const signed = v => (Number(v)>0?'+':'')+money(v)

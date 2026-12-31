@@ -81,11 +81,11 @@
             <div class="product">
               <button class="thumb" @click="open(r)"><img v-if="r.image" loading="lazy" :src="listingPreviewUrl(r.image)" alt="商品详情"/><el-icon v-else><Box/></el-icon></button>
               <div class="identity">
-                <div class="product-heading"><button class="name" :title="r.product_name" @click="open(r)">{{r.product_name}}</button><ShopSiteTags :row="r"/></div>
+                <div class="product-heading"><button class="name" v-bind="indicator(stockKey(r))" :title="r.product_name" @click="open(r)">{{r.product_name}}</button><ShopSiteTags :row="r"/></div>
                 <div class="codes">
                   <span v-if="r.missing_since" class="state missing">待核对</span>
-                  <span v-if="r.listing_issue" :class="['state',r.catalog_state]" :title="classification(r)">{{status[r.catalog_state]}}</span><router-link v-if="can.listing && !r.listing_issue" :to="{path:'/amazon-listings',query:{sku:r.sku,shop_id:r.shop_id}}">{{r.sku}}</router-link><span v-else>{{r.sku}}</span>
-                  <a v-if="!r.listing_issue && domains[r.marketplace_id]" :href="'https://www.amazon.'+domains[r.marketplace_id]+'/dp/'+encodeURIComponent(r.asin)" target="_blank" rel="noopener noreferrer">{{r.asin}}</a><span v-else>{{r.asin}}</span>
+                  <span v-if="r.listing_issue" :class="['state',r.catalog_state]" :title="classification(r)">{{status[r.catalog_state]}}</span><router-link v-bind="visit(['listing',r.shop_id,r.marketplace_id,r.sku])" v-if="can.listing && !r.listing_issue" :to="{path:'/amazon-listings',query:{sku:r.sku,shop_id:r.shop_id}}">{{r.sku}}</router-link><span v-else>{{r.sku}}</span>
+                  <a v-bind="visit(['asin',r.shop_id,r.marketplace_id,r.asin])" v-if="!r.listing_issue && domains[r.marketplace_id]" :href="'https://www.amazon.'+domains[r.marketplace_id]+'/dp/'+encodeURIComponent(r.asin)" target="_blank" rel="noopener noreferrer">{{r.asin}}</a><span v-else>{{r.asin}}</span>
                 </div>
               </div>
             </div>
@@ -94,14 +94,14 @@
         <el-table-column v-for="k in columns" :key="k" :prop="k" :label="labels[k]" :sortable="['owner','fn_sku'].includes(k)?false:'custom'" align="right" :min-width="width(k)">
           <template #header><span :title="tips[k]">{{labels[k]}}</span></template>
           <template #default="{row:r}">
-            <button v-if="drill(k)" class="link" :class="{bold:k==='current_stock'}" @click="open(r,drill(k))">{{display(r,k)}}</button>
+            <button v-if="drill(k)" class="link" :class="{bold:k==='current_stock'}" v-bind="indicator(stockKey(r,k))" @click="open(r,drill(k),k)">{{display(r,k)}}</button>
             <span v-else>{{display(r,k)}}</span>
           </template>
         </el-table-column>
         <el-table-column fixed="right" align="center" label="操作" :width="can.inbound?122:78">
           <template #default="{row:r}">
-            <button class="link" @click="open(r)">明细</button>
-            <button v-if="can.inbound" class="link" @click="open(r,'shipments')">货件</button>
+            <button class="link" v-bind="indicator(stockKey(r))" @click="open(r)">明细</button>
+            <button v-if="can.inbound" class="link" v-bind="indicator(stockKey(r,'shipments'))" @click="open(r,'shipments','shipments')">货件</button>
           </template>
         </el-table-column>
       </el-table>
@@ -113,6 +113,7 @@
   </main>
 </template>
 <script setup>
+import { useVisitMarks } from '@/composables/workspace/useVisitMarks'
 import { nextTick, ref, reactive, computed, onMounted, onBeforeUnmount, onDeactivated, onActivated, defineAsyncComponent } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -123,6 +124,7 @@ import ShopSiteTags from '@/components/amazon/ShopSiteTags.vue'
 import ShopSyncButton from '@/components/amazon/ShopSyncButton.vue'
 import { listingPreviewUrl } from '@/utils/amazon/listingImages'
 import { read, message, status, historyGroups, classification, tabs, fmt, labels, defaults, tips, domains, display } from './amazon/inventory/workspace'
+const { visit, indicator, mark } = useVisitMarks()
 const InventoryHistory=defineAsyncComponent(()=>import('./amazon/inventory/InventoryHistory.vue'))
 const historyKey=ref('')
 const InventoryDetail=defineAsyncComponent(()=>import('./amazon/inventory/InventoryDetail.vue'))
@@ -188,7 +190,11 @@ function drill(k){
   if(k==='inbound_qty'&&can.inbound)return 'shipments'
   if(!['sync_time','owner','fn_sku'].includes(k))return 'stock'
 }
-function open(row,part='stock'){detail.value={row,part}}
+const stockKey = (r,section='detail') => ['stock',r.shop_id,r.marketplace_id,r.sku,section]
+function open(row,part='stock',source) {
+  mark(stockKey(row,source),{group:source ? stockKey(row) : undefined})
+  detail.value={row,part}
+}
 let sequence=0,ready=false,lastQuery=''
 async function load(){
   const id=++sequence

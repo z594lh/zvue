@@ -112,7 +112,7 @@
               <div class="product-meta">
                 <div class="product-name" :title="scope.row.product_name_cn">{{ scope.row.product_name_cn || '-' }}</div>
                 <div class="product-asin">
-                  <el-link v-if="scope.row.sales_url" :href="scope.row.sales_url" target="_blank" :underline="false" type="primary" style="font-family:monospace;font-size:12px;">
+                  <el-link v-if="scope.row.sales_url" v-bind="visit(['sales_url',scope.row.id])" :href="scope.row.sales_url" target="_blank" :underline="false" type="primary" style="font-family:monospace;font-size:12px;">
                     {{ scope.row.asin }}
                   </el-link>
                   <span v-else style="font-family:monospace;font-size:12px;color:#888;">{{ scope.row.asin }}</span>
@@ -327,11 +327,11 @@
                 <span class="cost-val">¥{{ formatNumber(scope.row.purchase_cost_rmb) }}</span>
               </div>
               <div class="cost-row">
-                <a v-if="scope.row.supplier_reference" :href="scope.row.supplier_reference" target="_blank" class="cost-link" :title="scope.row.supplier_reference">供应商链接参考</a>
+                <a v-if="scope.row.supplier_reference" v-bind="visit(['supplier_reference',scope.row.id])" :href="scope.row.supplier_reference" target="_blank" class="cost-link" :title="scope.row.supplier_reference">供应商链接参考</a>
                 <span v-else class="cost-link-empty">暂无供应商链接</span>
               </div>
               <div class="cost-row">
-                <a v-if="scope.row.competitor_link_reference" :href="scope.row.competitor_link_reference" target="_blank" class="cost-link" :title="scope.row.competitor_link_reference">竞品链接</a>
+                <a v-if="scope.row.competitor_link_reference" v-bind="visit(['competitor_link_reference',scope.row.id])" :href="scope.row.competitor_link_reference" target="_blank" class="cost-link" :title="scope.row.competitor_link_reference">竞品链接</a>
                 <span v-else class="cost-link-empty">暂无竞品链接</span>
               </div>
             </div>
@@ -467,6 +467,7 @@
 </template>
 
 <script>
+import { useVisitMarks } from '@/composables/workspace/useVisitMarks'
 import { ref, reactive, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -1000,6 +1001,7 @@ export default {
     onUnmounted(() => { window.removeEventListener('resize', handleResize); if (trendChart) { trendChart.destroy(); trendChart = null } })
 
     return {
+      visit: useVisitMarks().visit,
       loading, exportLoading, importLoading, trendLoading,
       importDialogVisible, trendDialogVisible, tableRef, uploadRef,
       productList, amazonStatusList, selectedRows, selectAll,

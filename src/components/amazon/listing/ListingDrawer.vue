@@ -15,7 +15,7 @@
           <el-image v-if="detail.main_image_url" :src="detail.main_image_url" fit="contain" :preview-src-list="[detail.main_image_url]" preview-teleported/>
           <div><h2>{{ detail.item_name || detail.sku }}</h2>
             <div class="meta">{{ [detail.brand,detail.product_type,marketLabel(detail.marketplace_id)].filter(Boolean).join(' · ') }}
-              <a v-if="row.amazon_url" :href="row.amazon_url" target="_blank" rel="noopener">在亚马逊查看 ↗</a>
+              <a v-if="row.amazon_url" v-bind="visit(['asin',row.shop_id,row.marketplace_id,row.asin])" :href="row.amazon_url" target="_blank" rel="noopener">在亚马逊查看 ↗</a>
             </div>
           </div>
         </div>
@@ -82,6 +82,7 @@
   </el-drawer>
 </template>
 <script setup>
+import { useVisitMarks } from '@/composables/workspace/useVisitMarks'
 import { marketLabel } from '@/services/amazon/marketplaces'
 import { computed, ref, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
@@ -91,6 +92,7 @@ import { getAmazonListing } from '@/services/api'
 import { useListingEditors } from './useListingEditors'
 import ListingTextEditor from '@/components/ListingTextEditor.vue'
 import ListingVariants from './ListingVariants.vue'
+const { visit } = useVisitMarks()
 const ListingPriceEditor=defineAsyncComponent(()=>import('@/components/ListingPriceEditor.vue'))
 const ListingImageEditor=defineAsyncComponent(()=>import('@/components/ListingImageEditor.vue'))
 const props=defineProps({ row:Object, rows:Array, tab:String, access:Object, maximized:Boolean })

@@ -14,9 +14,15 @@
       <div class="filters">
         <el-input v-model.trim="form.q" clearable :prefix-icon="Search" placeholder="订单号、商品名、SKU 或 ASIN" class="keyword" @keyup.enter="search" @clear="search" />
         <div class="range">
-          <el-date-picker v-model="dates" type="daterange" start-placeholder="下单日期" end-placeholder="结束日期"
+          <el-date-picker v-model="dates" type="daterange" :clearable="!form.report" :start-placeholder="form.report?'报表日期':'下单日期'" end-placeholder="结束日期"
             range-separator="至" value-format="YYYY-MM-DD" unlink-panels @change="search" />
         </div>
+        <el-select v-model="form.order_status" class="order-status-filter" style="width:146px" aria-label="订单状态"
+          placeholder="全部订单状态" clearable value-on-clear="" @change="search">
+          <el-option v-for="(label,code) in statuses" :key="code" :label="label" :value="code" />
+        </el-select>
+        <el-checkbox v-if="form.report || canFinance" v-model="form.refunded" class="refund-filter" @change="search"
+          :title="form.report?'按所选日期经营报表的退款记录筛选':'按已同步的财务退款记录筛选'">仅看有退款</el-checkbox>
         <el-popover trigger="click" width="320" placement="bottom-start" v-model:visible="showFilters">
           <template #reference><el-button :icon="Filter" :type="extra ? 'primary' : 'default'" plain>筛选{{ extra ? ' · ' + extra : '' }}</el-button></template>
           <el-form label-position="top">
@@ -45,7 +51,9 @@
           </el-checkbox-group>
         </el-popover>
       </div>
-      <div class="chips" v-if="form.shops.length || form.markets.length || form.fulfillment">
+      <div class="chips" v-if="form.report || form.shops.length || form.markets.length || form.fulfillment">
+        <el-tag v-if="form.report" closable @close="exitReport">经营报表 · {{ refunds ? '退款订单' : '计入订单' }} · {{ form.report.currency }}</el-tag>
+        <small v-if="form.report">{{ refunds ? '退款按原订单下单日归属，同一订单多次退款合并展示。' : '仅显示计入日报的订单，含暂估。订单状态为当前状态。' }}</small>
         <el-tag v-for="id in form.shops" :key="id" closable @close="remove('shops',id)">{{ shopName(id) }}</el-tag>
         <el-tag v-for="id in form.markets" :key="id" closable @close="remove('markets',id)">{{ marketLabel(id) }}</el-tag>
         <el-tag v-if="form.fulfillment" closable @close="form.fulfillment=''; search()">{{ channel(form.fulfillment) }}</el-tag>
@@ -54,14 +62,14 @@
         <button v-for="t in tabs" :key="t.value" :class="{ active: form.order_status === t.value }" @click="form.order_status=t.value; search()">
           {{ t.label }} <small>{{ t.count.toLocaleString() }}</small>
         </button>
-        <span>按站点日期筛选 · 悬停下单时间查看北京时间</span>
+        <span>{{ form.refunded && !form.report ? '按已同步财务流水筛选退款 · 日期为下单日' : '按站点日期筛选 · 悬停下单时间查看北京时间' }}</span>
       </nav>
       <el-alert v-if="error" type="error" :closable="false" :title="error" />
       <el-table v-loading="loading" :data="rows" :row-key="keyOf" height="100%" class="orders-table" empty-text="当前条件下没有订单">
         <el-table-column label="订单信息" min-width="242">
           <template #default="{row}">
             <div class="order-id">
-              <button @click="drawer.show(row)">{{ row.amazon_order_id }}</button>
+              <button v-bind="indicator(orderKey(row))" @click="viewOrder(row)">{{ row.amazon_order_id }}</button>
               <button title="复制订单号" @click="copy(row.amazon_order_id)"><el-icon><CopyDocument /></el-icon></button>
             </div>
             <div class="labels"><button @click="byShop(row)">{{ row.shop_name }}</button><span>{{ marketLabel(row.marketplace_id) }}</span><span v-if="row.is_business_order">企业</span></div>
@@ -75,8 +83,11 @@
         <el-table-column label="订单金额" min-width="122" align="right">
           <template #default="{row}">
             <strong>{{ amount(row.order_total_amount) }}</strong> <small>{{ row.order_total_currency_code }}</small>
-            <button v-if="row.items.some(i => Number(i.promotion_discount_amount)>0 || Number(i.shipping_discount_amount)>0)" class="promo" @click="drawer.show(row,'items')">含优惠</button>
+            <button v-if="row.items.some(i => Number(i.promotion_discount_amount)>0 || Number(i.shipping_discount_amount)>0)" class="promo" v-bind="indicator(orderKey(row,'items'))" @click="viewOrder(row,'items')">含优惠</button>
           </template>
+        </el-table-column>
+        <el-table-column v-if="refunds" label="报表退款" min-width="126" align="right">
+          <template #default="{row}"><strong>{{ amount(row.report_refund) }}</strong> <small>{{ form.report.currency }}</small></template>
         </el-table-column>
         <el-table-column v-if="has('channel')" label="履约" width="82" align="center">
           <template #default="{row}">{{ channel(row.fulfillment_channel) }}</template>
@@ -86,17 +97,17 @@
         </el-table-column>
         <el-table-column v-if="canFinance && has('finance')" label="财务流水" min-width="114" align="center">
           <template #header><el-tooltip placement="top" content="按实发 SKU、ASIN 和件数核对发货流水。已匹配不代表已放款。发货待更新表示财务已有发货记录，订单状态仍未同步。"><span>财务流水 ⓘ</span></el-tooltip></template>
-          <template #default="{row}"><button class="ledger" title="查看已同步的财务明细，后续仍可能发生退款或调整" @click="drawer.show(row,'finance')">{{ row.finance_status }}</button></template>
+          <template #default="{row}"><button class="ledger" title="查看已同步的财务明细，后续仍可能发生退款或调整" v-bind="indicator(orderKey(row,'finance'))" @click="viewOrder(row,'finance')">{{ row.finance_status }}</button></template>
         </el-table-column>
         <el-table-column v-if="has('sync')" label="写入时间" width="165" prop="sync_time" />
         <el-table-column label="操作" fixed="right" width="126" align="center">
           <template #default="{row}">
-            <el-button type="primary" link @click="drawer.show(row)">详情</el-button>
+            <el-button type="primary" link v-bind="indicator(orderKey(row))" @click="viewOrder(row)">详情</el-button>
             <el-dropdown trigger="click" @command="action($event,row)">
               <el-button link>更多<el-icon><ArrowDown /></el-icon></el-button>
               <template #dropdown><el-dropdown-menu>
-                <el-dropdown-item command="items">商品明细</el-dropdown-item>
-                <el-dropdown-item v-if="canFinance" command="finance">财务明细</el-dropdown-item>
+                <el-dropdown-item command="items" v-bind="indicator(orderKey(row,'items'))">商品明细</el-dropdown-item>
+                <el-dropdown-item v-if="canFinance" command="finance" v-bind="indicator(orderKey(row,'finance'))">财务明细</el-dropdown-item>
                 <el-dropdown-item v-if="canSync" command="refresh" divided :disabled="!!working">刷新此订单</el-dropdown-item>
               </el-dropdown-menu></template>
             </el-dropdown>
@@ -121,8 +132,10 @@
   </main>
 </template>
 <script setup>
-import { ref, computed, reactive, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useVisitMarks } from '@/composables/workspace/useVisitMarks'
+import { ref, computed, reactive, watch, onMounted, onDeactivated, onBeforeUnmount } from 'vue'
+import { hasPermission } from '@/composables/usePermission'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ArrowDown, ShoppingCart, Clock, Refresh, RefreshRight, Search, Filter, Operation, CopyDocument } from '@element-plus/icons-vue'
 import { marketLabel } from '@/services/amazon/marketplaces'
@@ -132,9 +145,16 @@ import OrderGoods from '@/components/amazon/orders/OrderGoods.vue'
 import OrderRuns from '@/components/amazon/orders/OrderRuns.vue'
 import { list, refresh, syncWeek, runs, statuses, channel, amount, keyOf } from '@/components/amazon/orders/orders'
 
-const route = useRoute()
-const empty = () => ({ q:'', buyer_name:'', shops:[], markets:[], fulfillment:'', order_status:'' })
+const { indicator, mark } = useVisitMarks()
+const orderKey = (row, section='basic') => ['order',keyOf(row),section]
+function viewOrder(row, section='basic') {
+  mark(orderKey(row,section), { group: section==='basic' ? undefined : orderKey(row) })
+  drawer.value.show(row,section)
+}
+const route = useRoute(), router = useRouter()
+const empty = () => ({ q:'', buyer_name:'', shops:[], markets:[], fulfillment:'', order_status:'', refunded:false, report:null })
 const form = reactive(empty()), dates = ref([]), page = ref(1), size = ref(20)
+const refunds = computed(() => form.report && form.refunded)
 const shops = ref([]), rows = ref([]), counts = ref({}), total = ref(0), loading = ref(false), error = ref('')
 const canFinance = ref(false), canSync = ref(false), showFilters = ref(false), drawer = ref()
 const syncOpen = ref(false), target = ref(), historyOpen = ref(false), records = ref([]), historyBusy = ref(false), working = ref('')
@@ -150,7 +170,40 @@ const extra = computed(() => [form.shops.length,form.markets.length,form.fulfill
 const tabs = computed(() => [{value:'',label:'全部',count:Object.values(counts.value).reduce((a,b)=>a+b,0)},
   ...Object.entries(statuses).filter(([key])=>!['PendingAvailability','Unfulfillable'].includes(key) || counts.value[key] || form.order_status===key)
     .map(([value,label])=>({value,label,count:counts.value[value] || 0}))])
-let seq = 0
+let seq = 0, historySeq = 0, accessVersion = 0
+function closeOverlays() {
+  historySeq++
+  historyBusy.value = historyOpen.value = syncOpen.value = showFilters.value = false
+  records.value = []
+  target.value = null
+  drawer.value?.clear()
+}
+// 收回权限或切换身份后，旧的列表、详情和同步记录都不能回写。
+function clearAccess() {
+  seq++
+  accessVersion++
+  closeOverlays()
+  rows.value = []
+  shops.value = []
+  counts.value = {}
+  total.value = 0
+  canSync.value = canFinance.value = loading.value = false
+  Object.assign(form,empty())
+  dates.value = []
+  error.value = ''
+}
+function accessChanged() {
+  clearAccess()
+  if (route.name !== 'AmazonOrders') return
+  if (hasPermission('amazon_orders:page')) applyRoute()
+  else error.value = '没有订单查看权限'
+}
+onMounted(() => window.addEventListener('erp-auth-change', accessChanged))
+onDeactivated(closeOverlays)
+onBeforeUnmount(() => {
+  window.removeEventListener('erp-auth-change', accessChanged)
+  clearAccess()
+})
 async function load() {
   const id = ++seq
   loading.value = true
@@ -158,8 +211,12 @@ async function load() {
   const precise = /^\d{3}-\d{7}-\d{7}$/.test(form.q)
   try {
     const { data: { data } } = await list({ shop_id: form.shops.join(',') || 'all', markets: form.markets.join(','),
-      order_status:form.order_status, fulfillment:form.fulfillment, buyer_name:form.buyer_name,
-      [precise ? 'amazon_order_id' : 'q']:form.q, purchase_date_from:dates.value?.[0], purchase_date_to:dates.value?.[1],
+      order_status:form.order_status, has_refund:form.refunded?'1':undefined,
+      fulfillment:form.fulfillment, buyer_name:form.buyer_name,
+      [precise ? 'amazon_order_id' : 'q']:form.q,
+      ...(form.report
+        ? { business_report:form.report.source, currency:form.report.currency, start_date:dates.value?.[0], end_date:dates.value?.[1] }
+        : { purchase_date_from:dates.value?.[0], purchase_date_to:dates.value?.[1] }),
       page:page.value,page_size:size.value })
     if (id !== seq) return
     shops.value = data.shops
@@ -170,6 +227,8 @@ async function load() {
     canFinance.value = data.can_finance
   } catch {
     if (id !== seq) return
+    closeOverlays()
+    shops.value = []
     rows.value = []
     total.value = 0
     counts.value = {}
@@ -178,45 +237,68 @@ async function load() {
   } finally { if (id === seq) loading.value = false }
 }
 function search() { showFilters.value=false; page.value=1; load() }
-function reset() { Object.assign(form,empty()); dates.value=[]; search() }
+function reset() {
+  showFilters.value=false
+  if (route.name==='AmazonOrders' && Object.keys(route.query).length) return router.replace({name:'AmazonOrders'})
+  Object.assign(form,empty()); dates.value=[]; search()
+}
+function exitReport() {
+  router.replace({name:'AmazonOrders',query:{
+    shop_id:form.shops.join(',') || 'all', purchase_date_from:dates.value?.[0], purchase_date_to:dates.value?.[1],
+    q:form.q, order_status:form.order_status, markets:form.markets.join(','), fulfillment:form.fulfillment
+  }})
+}
 function byShop(row) { form.shops=[String(row.shop_id)]; search() }
 function remove(key,id) { form[key]=form[key].filter(x=>x!==id); search() }
 async function copy(text) {
   try { await navigator.clipboard.writeText(text); ElMessage.success('已复制订单号') }
   catch { ElMessage.warning('请手动复制订单号') }
 }
-function action(command,row) { if (command==='refresh') run(row); else drawer.value.show(row, command) }
+function action(command,row) { if (command==='refresh') run(row); else viewOrder(row, command) }
 function choose() {
   target.value = form.shops.length===1 ? Number(form.shops[0]) : shops.value.length===1 ? shops.value[0].id : null
   syncOpen.value=true
 }
 async function history() {
+  const id = ++historySeq
   historyOpen.value = historyBusy.value = true
   records.value=[]
-  try { records.value = (await runs()).data.data }
-  catch { ElMessage.error('无法读取同步记录') }
-  finally { historyBusy.value=false }
+  try {
+    const { data } = await runs()
+    if (id === historySeq) records.value = data.data
+  } catch { if (id === historySeq) ElMessage.error('无法读取同步记录') }
+  finally { if (id === historySeq) historyBusy.value=false }
 }
 async function run(row) {
   if (!canSync.value || working.value) return
+  const version = accessVersion
   working.value = row ? keyOf(row) : 'week'
   syncOpen.value = false
   try {
     const { data } = await (row ? refresh(row) : syncWeek(target.value))
+    if (version !== accessVersion) return
     if (data.status==='success') ElMessage.success(data.message+'，更新 '+data.data.synced_count+' 笔')
     else ElMessage.warning(data.message)
     await load()
-    if (row) await drawer.value.reload(row)
-  } catch (e) { ElMessage.warning(e.response?.data?.message || '未收到完整结果，请先检查同步记录') }
+    if (version === accessVersion && row) await drawer.value?.reload(row)
+  } catch (e) { if (version === accessVersion) ElMessage.warning(e.response?.data?.message || '未收到完整结果，请先检查同步记录') }
   finally { working.value='' }
 }
-watch(() => route.fullPath, () => {
+function applyRoute() {
   if (route.name!=='AmazonOrders') return
+  closeOverlays()
+  rows.value = []
+  total.value = 0
+  counts.value = {}
   const q = route.query
   Object.assign(form,empty(),{q:String(q.amazon_order_id || q.sku || q.q || ''), shops:q.shop_id && q.shop_id!=='all' ? String(q.shop_id).split(',') : [],
-    order_status:q.order_status || '', buyer_name:q.buyer_name || ''})
-  dates.value=q.purchase_date_from && q.purchase_date_to ? [q.purchase_date_from,q.purchase_date_to] : []
+    order_status:q.order_status || '', refunded:q.has_refund==='1', buyer_name:q.buyer_name || '',
+    markets:q.markets ? String(q.markets).split(',') : [], fulfillment:q.fulfillment || '',
+    report:'business_report' in q ? {source:String(q.business_report || ''),currency:String(q.currency || '')} : null})
+  const [first,last] = form.report ? [q.start_date,q.end_date] : [q.purchase_date_from,q.purchase_date_to]
+  dates.value=first && last ? [first,last] : []
   search()
-},{ immediate:true })
+}
+watch(() => route.fullPath, applyRoute, { immediate:true })
 </script>
 <style scoped src="../components/amazon/orders/orders.css"></style>

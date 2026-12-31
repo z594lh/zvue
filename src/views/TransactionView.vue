@@ -284,14 +284,14 @@
             link
             type="primary"
             size="small"
-            @click="router.push({ path: '/purchase-orders', query: { keyword: scope.row.source_no } })"
+            v-bind="visit(['source',scope.row.source_type,scope.row.source_no])" @click="router.push({ path: '/purchase-orders', query: { keyword: scope.row.source_no } })"
           >{{ scope.row.source_no }}</el-button>
           <el-button
             v-else-if="scope.row.source_type === 'logistics_waybill'"
             link
             type="primary"
             size="small"
-            @click="router.push({ path: '/logistics-waybills', query: { waybill_no: scope.row.source_no } })"
+            v-bind="visit(['source',scope.row.source_type,scope.row.source_no])" @click="router.push({ path: '/logistics-waybills', query: { waybill_no: scope.row.source_no } })"
           >{{ scope.row.source_no }}</el-button>
           <span v-else style="color: #bbb; font-size: 12px;">—</span>
         </template>
@@ -501,6 +501,7 @@
 </template>
 
 <script>
+import { useVisitMarks } from '@/composables/workspace/useVisitMarks'
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Plus, Search, Refresh, Histogram } from '@element-plus/icons-vue'
@@ -1376,6 +1377,7 @@ export default {
     })
 
     return {
+      visit: useVisitMarks().visit,
       loading,
       submitting,
       exporting,

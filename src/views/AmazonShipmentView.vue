@@ -99,7 +99,7 @@
         <template v-if="mode === 'plans'">
           <el-table-column label="入库计划" min-width="275">
             <template #default="{ row }">
-              <el-button link type="primary" class="plan-link" @click="planDrawer.open(row.shop_id, row.inbound_plan_id)">{{ row.name || '查看入库计划' }}</el-button>
+              <el-button link type="primary" class="plan-link" v-bind="planVisit(row)" @click="planDrawer.open(row.shop_id, row.inbound_plan_id)">{{ row.name || '查看入库计划' }}</el-button>
               <div><ShopSiteTags :row="row"/></div>
               <div class="minor">{{ row.inbound_plan_id }}
                 <el-icon @click="copyText(row.inbound_plan_id)"><DocumentCopy /></el-icon>
@@ -114,7 +114,7 @@
               <div v-for="item in row.skus.slice(0, 3)" :key="item.sku" class="plan-product">
                 <span>{{ item.name_cn || item.asin || '—' }}</span><code>{{ item.sku }}</code>
               </div>
-              <el-button v-if="row.skus.length > 3" link type="primary" @click="planDrawer.open(row.shop_id, row.inbound_plan_id)">查看全部 {{ row.skus.length }} 个 SKU</el-button>
+              <el-button v-if="row.skus.length > 3" link type="primary" v-bind="planVisit(row)" @click="planDrawer.open(row.shop_id, row.inbound_plan_id)">查看全部 {{ row.skus.length }} 个 SKU</el-button>
               <span v-if="!row.skus.length" class="minor">暂无商品明细</span>
             </template>
           </el-table-column>
@@ -123,7 +123,7 @@
           </el-table-column>
           <el-table-column label="货件数" width="84" align="center">
             <template #default="{ row }">
-              <el-button type="primary" link @click="planDrawer.open(row.shop_id, row.inbound_plan_id)">{{ row.shipment_count }} ›</el-button>
+              <el-button type="primary" link v-bind="planVisit(row)" @click="planDrawer.open(row.shop_id, row.inbound_plan_id)">{{ row.shipment_count }} ›</el-button>
             </template>
           </el-table-column>
           <el-table-column label="创建时间 / 同步" width="186">
@@ -133,7 +133,7 @@
           </el-table-column>
           <el-table-column label="操作" width="155" fixed="right" align="center">
             <template #default="{ row }">
-              <el-button type="primary" link @click="planDrawer.open(row.shop_id, row.inbound_plan_id)">查看明细</el-button>
+              <el-button type="primary" link v-bind="planVisit(row)" @click="planDrawer.open(row.shop_id, row.inbound_plan_id)">查看明细</el-button>
               <el-button v-if="canSync" link :loading="syncingPlanId === planKey(row)" @click="syncInboundPlanById(row)">同步</el-button>
             </template>
           </el-table-column>
@@ -150,7 +150,7 @@
             <ShopSiteTags v-if="mode === 'shipments'" :row="scope.row"/>
             <div style="display:flex;align-items:center;gap:4px;">
               <el-tooltip :content="scope.row.inbound_plan_id" placement="top" :disabled="!scope.row.inbound_plan_id || scope.row.inbound_plan_id.length <= 24">
-                <el-button link type="primary" class="id-link" @click="planDrawer.open(scope.row.shop_id, scope.row.inbound_plan_id)">{{ scope.row.inbound_plan_id }}</el-button>
+                <el-button link type="primary" class="id-link" v-bind="planVisit(scope.row)" @click="planDrawer.open(scope.row.shop_id, scope.row.inbound_plan_id)">{{ scope.row.inbound_plan_id }}</el-button>
               </el-tooltip>
               <el-tooltip content="复制" placement="top">
                 <el-icon style="cursor:pointer;color:#909399;flex-shrink:0;" @click="copyText(scope.row.inbound_plan_id)"><DocumentCopy /></el-icon>
@@ -170,7 +170,7 @@
 
         <el-table-column prop="shipment_name" label="货件名称" min-width="220" show-overflow-tooltip>
           <template #default="scope">
-            <el-button link type="primary" @click="viewShipmentDetail(scope.row)">{{ scope.row.shipment_name || scope.row.shipment_id }}</el-button>
+            <el-button link type="primary" v-bind="shipmentVisit(scope.row)" @click="viewShipmentDetail(scope.row)">{{ scope.row.shipment_name || scope.row.shipment_id }}</el-button>
             <div class="minor">{{ formatDate(scope.row.plan_created_at) }}</div>
             <div class="sync-error" v-if="scope.row.plan_status === 'VOIDED'">计划已作废</div>
             <div class="sync-error" v-if="scope.row.sync_error">{{ scope.row.sync_error }}</div>
@@ -226,7 +226,7 @@
         <el-table-column label="操作" width="160" fixed="right" align="center">
           <template #default="scope">
             <el-tooltip content="货件详情" placement="top">
-              <el-button type="primary" link @click="viewShipmentDetail(scope.row)">
+              <el-button type="primary" link v-bind="shipmentVisit(scope.row)" @click="viewShipmentDetail(scope.row)">
                 <el-icon><InfoFilled /></el-icon>
               </el-button>
             </el-tooltip>
@@ -526,6 +526,7 @@
 </template>
 
 <script>
+import { useVisitMarks } from '@/composables/workspace/useVisitMarks'
 import { ref, reactive, onMounted, onBeforeUnmount, computed } from 'vue'
 import ShopSiteTags from '@/components/amazon/ShopSiteTags.vue'
 import ShopSyncButton from '@/components/amazon/ShopSyncButton.vue'
@@ -584,6 +585,9 @@ export default {
       canSync.value = hasPermission('amazon_inbound_plans:sync')
       if (canSync.value) fetchShopList()
     }
+    const { visit } = useVisitMarks()
+    const planVisit = row => visit(['plan',row.shop_id,row.inbound_plan_id])
+    const shipmentVisit = row => visit(['shipment',row.shop_id,row.inbound_plan_id,row.shipment_id])
     const planKey = row => JSON.stringify([row.shop_id, row.inbound_plan_id])
 
     // 搜索表单
@@ -1175,7 +1179,7 @@ export default {
       refreshLoading,
       labelsLoading,
       shopList,
-      canSync, planKey, invoiceExportShipment,
+      canSync, planKey, planVisit, shipmentVisit, invoiceExportShipment,
       logisticsProviders,
       fetchShipments,
       handleSearch,

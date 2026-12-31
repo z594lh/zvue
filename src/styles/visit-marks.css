@@ -1,0 +1,10 @@
+/* 链接、文字按钮与弹层共用。不改变行高、按钮大小和表格布局。 */
+.visit-seen {
+  color: #7b32b2 !important;
+}
+.visit-seen.visit-latest,
+.visit-latest.el-button > span,
+.visit-latest.el-link > .el-link__inner {
+  text-decoration: underline solid 2px !important;
+  text-underline-offset: 4px;
+}

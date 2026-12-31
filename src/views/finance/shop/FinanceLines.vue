@@ -34,7 +34,7 @@
       </template>
       <el-table-column label="订单编号" prop="order_id" width="192">
         <template #default="{row}">
-          <router-link v-if="row.order_id && canViewOrders" class="order-link" title="在订单列表中查看"
+          <router-link v-if="row.order_id && canViewOrders" v-bind="financeVisit('order',row.order_id)" class="order-link" title="在订单列表中查看"
             :to="{ name:'AmazonOrders', query:{ shop_id:params.shop_id, amazon_order_id:row.order_id } }"
             @click.exact="emit('open-order')">{{ row.order_id }}</router-link>
           <span v-else>{{ row.order_id || '—' }}</span>
@@ -44,7 +44,7 @@
         <template #default="{row}"><b :class="Number(row.amount)<0 ? 'neg' : 'pos'">{{ money(row.amount) }}</b></template>
       </el-table-column>
       <el-table-column v-if="!settlement" align="center" width="80" fixed="right" label="交易"><template #default="{row}">
-        <el-button link type="primary" @click="transaction.open(row.transaction_id)">详情</el-button>
+        <el-button link type="primary" v-bind="financeVisit('transaction',row.transaction_id)" @click="transaction.open(row.transaction_id)">详情</el-button>
       </template></el-table-column>
     </el-table>
     <el-pagination v-if="data" layout="total, prev, pager, next, jumper" :page-size="30" :total="data.total" :current-page="page" @current-change="load"/>
@@ -52,11 +52,13 @@
   </section>
 </template>
 <script setup>
+import { useFinanceVisits } from './useFinanceVisits'
 import { computed, reactive, ref, onBeforeUnmount, onMounted } from 'vue'
 import FinanceTransaction from './FinanceTransaction.vue'
 import { hasPermission } from '@/composables/usePermission'
 import { accountTypes, buckets, finance, money, stamp } from '@/services/finance/shopFinance'
 const props = defineProps({ params: Object, categories: Array, initial: Object, settlement: String })
+const { financeVisit } = useFinanceVisits(props)
 const byTransaction = computed(() => props.params.basis !== 'released')
 const canViewOrders = ref(hasPermission('amazon_orders:page'))
 function refreshAccess () { canViewOrders.value = hasPermission('amazon_orders:page') }

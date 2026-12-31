@@ -68,7 +68,7 @@
             <td>
               <a
                 v-if="isAsinRow(row)"
-                class="link-asin"
+                v-bind="visit(['term',shopId,campaignId,adGroupId,row.customer_search_term.toUpperCase()])" class="link-asin"
                 :href="`https://www.amazon.com/dp/${row.customer_search_term.toUpperCase()}`"
                 target="_blank"
                 @click.stop
@@ -102,6 +102,7 @@
 </template>
 
 <script setup>
+import { useVisitMarks } from '@/composables/workspace/useVisitMarks'
 import { useCpcEntityRefresh } from '@/composables/useCpcEntityRefresh'
 /* eslint-disable no-undef */
 import { ref, reactive, watch } from 'vue'
@@ -111,6 +112,7 @@ import { getCpcSearchTerms } from '@/services/cpc'
 import { exportToCSV } from '@/utils/export'
 import { useCpcDateRange } from '@/composables/useCpcDateRange'
 import { translationStatus, translationTip } from '@/utils/translationStatus'
+const { visit } = useVisitMarks()
 
 const props = defineProps({
   shopId: { type: [Number, String], default: null },

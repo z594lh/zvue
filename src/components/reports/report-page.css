@@ -1,0 +1,7 @@
+.report-page{max-width:2360px;margin:auto;padding:14px 20px 36px;color:#193352}
+.report-page h1{margin:0 0 18px;display:flex;align-items:center;gap:10px;font-size:23px}
+.report-page h1 .el-icon{font-size:21px;background:#e6edff;color:#315ad6;border-radius:11px;width:38px;height:38px}
+.report-page nav{display:flex;gap:28px;border-bottom:1px solid #dce6f5;margin-bottom:19px}
+.report-page nav button{color:#637795;border:0;border-bottom:3px solid transparent;padding:0 3px 12px;font-size:14px;cursor:pointer;background:transparent}
+.report-page nav .active{color:#315ad6;border-color:currentColor;font-weight:600}
+@media(max-width:1380px){.report-page{padding:8px 6px 20px}}

@@ -2,6 +2,7 @@
   <keep-alive :include="cachedViews"><component :is="frame" :key="frameKey" :view="component" /></keep-alive>
 </template>
 <script setup>
+import { provideVisitMarks } from '@/composables/workspace/useVisitMarks'
 import { computed, defineComponent, h, markRaw, nextTick, onActivated, onBeforeUnmount, onDeactivated, provide, ref, watch } from 'vue'
 import { TabContext, addTab, cachedViews, currentTab, excludedPaths, instanceName, registerScrollCapture, resetWorkspace, tabs } from '@/composables/workspace/tabState'
 const props=defineProps({component:{type:[Object,Function],default:null},route:{type:Object,required:true}})
@@ -12,6 +13,7 @@ function makeFrame(tab){
   const instanceId=tab.instanceId
   return markRaw(defineComponent({name:instanceName(instanceId),props:['view'],setup(frameProps){
     const root=ref(null),positions=new Map();let active=false,stamp=0,saved=null
+    provideVisitMarks()
     provide(TabContext,{id:tab.id,instanceId,active:computed(()=>currentTab(props.route)?.instanceId===instanceId)})
     const capture=()=>{if(active){saved={x:window.scrollX,y:window.scrollY};for(const element of positions.keys())if(!root.value?.contains(element))positions.delete(element)}}
     const removeCapture=registerScrollCapture(instanceId,capture)

@@ -54,7 +54,7 @@
     <ListingPriceEditor v-if="popup?.action==='edit-price' && access.edit" v-bind="target" :shop-name="popup.row.shop_name" @updated="load" @close="popup=null"/>
     <ListingDrawer v-if="detail" :key="detail.row.id" :row="detail.row" :maximized="wide" @resize="wide=$event" @update="updateRow" :tab="detail.tab" :rows="rows" :access="access" @close="detail=null" @action="action" @refresh="load"/>
     <ListingHistoryDialog v-if="popup?.action==='history'" v-bind="target" @close="popup=null"/>
-    <ListingCompetitorDialog v-if="popup?.action==='competitors'" v-bind="target" :asin="popup.row.asin" @saved="load" @close="popup=null"/>
+    <ListingCompetitorDialog :marketplace-id="popup.row.marketplace_id" v-if="popup?.action==='competitors'" v-bind="target" :asin="popup.row.asin" @saved="load" @close="popup=null"/>
     <ListingPromotionsDialog v-if="popup?.action==='promo'" v-bind="target" :shop-name="getShopName(popup.row.shop_id)" @close="popup=null"/>
     <ListingRank v-if="popup?.action==='rank'" :row="popup.row" @close="popup=null"/>
   </section>

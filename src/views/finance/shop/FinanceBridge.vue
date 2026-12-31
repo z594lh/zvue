@@ -6,7 +6,7 @@
       <span>站点已结束至 {{ data.clock.closed }} · 日报截至 {{ data.clock.latest || '暂无' }}</span>
     </div>
     <el-alert v-if="issues.length" type="warning" :closable="false" show-icon :title="issues.join('。')">
-      <el-button v-if="data.unknown" link type="primary" @click="sources.open({label:'待核对流水',unknown:true})">查看未计入的流水</el-button>
+      <el-button v-if="data.unknown" link type="primary" v-bind="sourceIndicator({unknown:true})" @click="sources.open({label:'待核对流水',unknown:true})">查看未计入的流水</el-button>
     </el-alert>
     <div class="totals">
       <article><span>经营利润加回采购和头程</span><strong>{{ data.report_count ? money(data.opening) : '—' }}</strong>
@@ -35,7 +35,7 @@
           <tbody v-for="group in groups" :key="group.name">
             <tr v-for="(row,index) in group.items" :key="row.key">
               <th v-if="index===0" scope="rowgroup" :rowspan="group.items.length">{{ group.name }}</th>
-              <td class="label"><button :class="{warn:row.key==='unclassified'}" @click="sources.open(row)">{{ row.label }} <span aria-hidden="true">›</span></button></td>
+              <td class="label"><button :class="{warn:row.key==='unclassified'}" v-bind="sourceIndicator(row)" @click="sources.open(row)">{{ row.label }} <span aria-hidden="true">›</span></button></td>
               <td>{{ data.report_count ? money(row.business) : '—' }}</td><td>{{ money(row.finance) }}</td>
               <td v-if="data.unreported" class="muted">{{ signed(row.awaiting) }}</td>
               <td class="amount">{{ data.report_count ? signed(row.delta) : '—' }}</td>
@@ -56,12 +56,14 @@
   </section>
 </template>
 <script setup>
+import { useFinanceVisits } from './useFinanceVisits'
 import { ref, computed } from 'vue'
 import { money } from '@/services/finance/shopFinance'
 import FinanceBridgeDays from './FinanceBridgeDays.vue'
 import FinanceBridgeSources from './FinanceBridgeSources.vue'
 const props=defineProps({params:Object,data:Object})
 defineEmits(['cutoff'])
+const { sourceIndicator } = useFinanceVisits(props)
 const sources=ref()
 const signed=v=>(Number(v)>0?'+':'')+money(v)
 const hasGap=computed(()=>Boolean(props.data.day_differences || Number(props.data.residual)))

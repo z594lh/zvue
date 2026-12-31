@@ -28,13 +28,13 @@
       <el-table-column v-if="side!=='business'" prop="item_path" label="原始费用" min-width="166" show-overflow-tooltip/>
       <el-table-column label="订单 / SKU" min-width="182">
         <template #default="{row}">
-          <router-link v-if="row.order_id && canOrders" :to="{name:'AmazonOrders',query:{shop_id:params.shop_id,amazon_order_id:row.order_id}}" @click="visible=false">{{ row.order_id }}</router-link>
+          <router-link v-bind="financeVisit('order',row.order_id)" v-if="row.order_id && canOrders" :to="{name:'AmazonOrders',query:{shop_id:params.shop_id,amazon_order_id:row.order_id}}" @click="visible=false">{{ row.order_id }}</router-link>
           <span v-else>{{ row.order_id || '—' }}</span><small>{{ row.sku }}</small>
         </template>
       </el-table-column>
       <el-table-column label="交易编号 / 订单行" min-width="228">
         <template #default="{row}">
-          <button v-if="side!=='business'" class="link" @click="transaction.open(row.reference)">{{ row.reference }}</button>
+          <button v-if="side!=='business'" class="link" v-bind="financeVisit('transaction',row.reference)" @click="transaction.open(row.reference)">{{ row.reference }}</button>
           <span v-else>{{ row.reference || '—' }}</span>
         </template>
       </el-table-column>
@@ -48,6 +48,7 @@
   </el-drawer>
 </template>
 <script setup>
+import { useFinanceVisits } from './useFinanceVisits'
 import { ref, computed, onBeforeUnmount } from 'vue'
 import { hasPermission } from '@/composables/usePermission'
 import { finance, money } from '@/services/finance/shopFinance'
@@ -57,6 +58,7 @@ const types = {estimate:'暂估销售额',estimate_fee:'暂估配送费及佣金
 const adjustments = {'ServiceFee - Correction':'更正','ServiceFee - Reversal':'冲正返还',ServiceFee:'平台服务费'}
 const visible=ref(false), busy=ref(false), error=ref(''), rows=ref([]), transaction=ref()
 const item=ref({}), side=ref('finance'), page=ref(1), more=ref(false), canOrders=ref(false)
+const { financeVisit } = useFinanceVisits(props, item)
 const title=computed(() => (item.value.day || item.value.label)+' · 金额来源')
 const range=computed(() => {
   const day=item.value.day

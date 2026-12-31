@@ -45,7 +45,7 @@
           <tr v-for="row in tableData" :key="row.ad_group_id">
             <td><el-checkbox :disabled="!canManageCpc" v-model="row._selected" /></td>
             <td>
-              <div class="group-name" @click="goToDetail(row)">{{ row.name }}</div>
+              <div v-bind="visit(['adGroup',shopId,campaignId,row.ad_group_id])" class="group-name" @click="goToDetail(row)">{{ row.name }}</div>
               <div class="group-id">ID: {{ row.ad_group_id }}</div>
             </td>
             <td align="center">
@@ -84,6 +84,7 @@
 </template>
 
 <script setup>
+import { useVisitMarks } from '@/composables/workspace/useVisitMarks'
 import { canManageCpc, useCpcTableAccess, cpcWriteError } from '@/composables/useCpcAccess'
 import { useCpcEntityRefresh } from '@/composables/useCpcEntityRefresh'
 /* eslint-disable no-undef */
@@ -93,6 +94,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { getCpcGroups, updateCpcGroup } from '@/services/cpc'
 import { exportToCSV } from '@/utils/export'
 import { useCpcDateRange } from '@/composables/useCpcDateRange'
+const { visit } = useVisitMarks()
 
 const props = defineProps({
   shopId: { type: [Number, String], default: null },

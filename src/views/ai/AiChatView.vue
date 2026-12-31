@@ -14,7 +14,7 @@
       <el-table :data="rows" v-loading="loading" row-key="id" class="product-table">
         <el-table-column label="商品信息" min-width="430"><template #default="{row}"><div class="product-cell">
           <el-image v-if="row.main_image_url" class="product-image" :src="row.main_image_url" fit="contain" :preview-src-list="[row.main_image_url]" preview-teleported hide-on-click-modal><template #error><div class="image-placeholder"><el-icon><Picture/></el-icon><span>图片不可用</span></div></template></el-image><div v-else class="product-image image-placeholder"><el-icon><Picture/></el-icon><span>暂无图片</span></div>
-          <div class="product-copy"><strong class="product-name" :title="row.product_name || row.item_name">{{ row.product_name || row.item_name || '未维护商品名称' }}</strong><div v-if="row.product_name && row.item_name && row.product_name!==row.item_name" class="listing-title" :title="row.item_name">{{ row.item_name }}</div><div class="product-identities"><span class="identity-label">ASIN</span><a :href="`https://www.amazon.com/dp/${encodeURIComponent(row.asin)}`" target="_blank" rel="noopener noreferrer">{{ row.asin }} <el-icon><TopRight/></el-icon></a><span class="identity-label sku-label">SKU</span><span class="sku-text" :title="row.sku">{{ row.sku }}</span></div></div>
+          <div class="product-copy"><strong class="product-name" :title="row.product_name || row.item_name">{{ row.product_name || row.item_name || '未维护商品名称' }}</strong><div v-if="row.product_name && row.item_name && row.product_name!==row.item_name" class="listing-title" :title="row.item_name">{{ row.item_name }}</div><div class="product-identities"><span class="identity-label">ASIN</span><a v-bind="visit(['asin',row.shop_id,row.asin])" :href="`https://www.amazon.com/dp/${encodeURIComponent(row.asin)}`" target="_blank" rel="noopener noreferrer">{{ row.asin }} <el-icon><TopRight/></el-icon></a><span class="identity-label sku-label">SKU</span><span class="sku-text" :title="row.sku">{{ row.sku }}</span></div></div>
         </div></template></el-table-column>
         <el-table-column label="店铺 / 站点" min-width="145"><template #default="{row}"><div class="shop-name">{{ row.shop_name }}</div><span class="market-badge">美国站 · US</span></template></el-table-column>
         <el-table-column label="当前负责人" min-width="165"><template #default="{row}"><el-tag v-if="row.owner_conflict" type="danger" effect="light">归属记录异常</el-tag><div v-else-if="row.owner_id" class="owner-cell"><span class="owner-avatar" :class="{robot:row.owner_type==='ai'}">{{ row.owner_type==='ai'?'AI':(row.owner_name || '#').slice(0,1) }}</span><div><strong>{{ row.owner_name || `人员 #${row.owner_id}` }}</strong><small>{{ row.owner_type==='ai'?'AI运营账号':'当前已生效归属' }}</small></div></div><span v-else class="unassigned">未分配负责人</span></template></el-table-column>
@@ -27,11 +27,13 @@
   </main>
 </template>
 <script setup>
+import { useVisitMarks } from '@/composables/workspace/useVisitMarks'
 import {show} from '@/components/ai/conversation/assistant'
 import {ref,onMounted,onBeforeUnmount} from 'vue'
 import {ChatDotRound,Refresh,Search,Picture,TopRight,InfoFilled,QuestionFilled} from '@element-plus/icons-vue'
 import {getAiProducts} from '@/services/ai/workspace'
 import { open as openAssistant } from '@/components/ai/conversation/assistant'
+const { visit } = useVisitMarks()
 const query=ref(''),managed=ref('all'),shopId=ref(''),ownerId=ref(''),rows=ref([]),total=ref(0),loading=ref(false),error=ref('')
 const shops=ref([]),owners=ref([]),page=ref(1),pageSize=ref(20)
 let active=true,version=0,optionsReady=false
