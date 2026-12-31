@@ -12,7 +12,7 @@ import { computed } from 'vue'
 import { Fold, Expand } from '@element-plus/icons-vue'
 const props = defineProps({ groups: Array, options: Array, folded: Array, moduleId: [Number, String] })
 const emit = defineEmits(['update:moduleId', 'update:folded'])
-const allClosed = computed(() => props.groups.length > 0 && props.groups.every(g => props.folded.includes(g.id)))
+const allClosed = computed(() => props.groups.every(g => props.folded.includes(g.id)))
 function toggle () {
   emit('update:folded', allClosed.value ? [] : props.groups.map(g => g.id))
 }

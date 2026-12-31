@@ -41,7 +41,7 @@ export function overrides (state, id, mode) {
 export function describe (catalog, roles, state) {
   const inherited = new Map()
   for (const role of roles) {
-    if (!role.status || !state.role_ids?.includes(role.id)) continue
+    if (role.purpose !== 'function' || !role.status || !state.role_ids?.includes(role.id)) continue
     for (const id of role.permission_ids) {
       if (!inherited.has(id)) inherited.set(id, [])
       inherited.get(id).push(role.name)
@@ -59,14 +59,14 @@ export function describe (catalog, roles, state) {
 export function changes (catalog, roles, original, draft, shops = []) {
   const list = []
   for (const shop of shops) {
-    const mode = state => state.deny_shop_ids?.includes(shop.id) ? '拒绝' : state.shop_ids?.includes(shop.id) ? '允许' : state.role_ids ? '跟随角色' : '未授权'
+    const mode = state => state.deny_shop_ids?.includes(shop.id) ? '拒绝' : state.shop_ids?.includes(shop.id) ? '允许' : state.role_ids ? '跟随店铺组' : '未授权'
     if (mode(original) !== mode(draft)) list.push({ label: shop.shop_name, text: mode(original) + ' → ' + mode(draft) })
   }
   if (draft.role_ids) {
     for (const role of roles) {
       const assigned = draft.role_ids.includes(role.id)
       if (assigned !== original.role_ids.includes(role.id)) {
-        list.push({ label: role.name, text: assigned ? '加入角色' : '移出角色' })
+        list.push({ label: role.name, text: (assigned ? '加入' : '移出') + roleLabel(role.purpose) })
       }
     }
   }
@@ -78,4 +78,24 @@ export function changes (catalog, roles, original, draft, shops = []) {
     if (before !== after) list.push({ label: row.name, code: row.code, text: before + ' → ' + after })
   }
   return list
+}
+
+export const roleTypes = [
+  { key: 'function', label: '系统角色', hint: '决定可用功能和管理等级' },
+  { key: 'shop', label: '店铺组', hint: '决定可访问的店铺范围' }
+]
+export const roleLabel = purpose => roleTypes.find(t => t.key === purpose)?.label || '角色'
+export const roleInfo = role => role.purpose === 'shop' ? role.shop_ids.length + ' 家店铺' : role.authority_level + ' 级'
+export const matchesRole = (role, query) => (role.name + ' ' + role.code).toLowerCase().includes(query.trim().toLowerCase())
+
+// 授权预览和撤权交接使用同一份店铺判定，停用组不参与继承。
+export function describeShops (shops, roles, state) {
+  const active = roles.filter(r => r.status && state.role_ids?.includes(r.id))
+  const admin = active.some(r => r.purpose === 'function' && r.code === 'admin')
+  const groups = active.filter(r => r.purpose === 'shop')
+  return shops.map(shop => {
+    const source = groups.filter(r => r.shop_ids.includes(shop.id)).map(r => r.name).join('、')
+    const mode = state.deny_shop_ids?.includes(shop.id) ? 'no' : state.shop_ids.includes(shop.id) ? 'yes' : 'inherit'
+    return { ...shop, source: admin ? '管理员' : source, mode, enabled: admin || mode === 'yes' || (mode === 'inherit' && !!source) }
+  })
 }

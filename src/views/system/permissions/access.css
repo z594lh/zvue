@@ -12,17 +12,17 @@
 .access-page button:not(.el-button):not(.el-switch__core):not([class^=btn-]) {
   font-family:inherit
 }
-:where(.access-page) :where(.ac-nav,.ac-roles,.ac-tabs,.segment) button,:where(.access-page .ac-group) > button,.access-page .ac-person{
+:where(.access-page) :where(.ac-nav,.ac-tabs,.segment) button,:where(.access-page .ac-group) > button,.access-page .ac-person{
   appearance:none;color:inherit;cursor:pointer;border:0;background:none;line-height:1.4
 }
 .access-page button:disabled {cursor:not-allowed!important}
 .access-page button:focus-visible{outline:2px solid #718ff5;outline-offset:-2px}
-.ac-header,.ac-title,.ac-nav,.ac-nav button,.ac-profile,.ac-identity,.ac-name,.ac-sub,.ac-roles,.ac-roles button,
+.ac-header,.ac-title,.ac-nav,.ac-nav button,.ac-profile,.ac-identity,.ac-name,.ac-sub,
 .ac-side-title,.ac-person,.ac-save,.ac-filter,.ac-tabs,.ac-group,.ac-group > button,.ac-readonly,.ac-tools {
   display:flex;align-items:center;gap:10px
 }
 .ac-header,.ac-profile,.ac-save{justify-content:space-between}
-.ac-header,.ac-nav,.ac-filter,.ac-save,.ac-profile,.ac-roles,.ac-side-title,.ac-side-search{flex:none}
+.ac-header,.ac-nav,.ac-filter,.ac-save,.ac-profile,.ac-side-title,.ac-side-search{flex:none}
 .ac-header h1,.ac-profile h2{margin:0;color:#12213a;font-weight:650}
 .ac-header h1{font-size:23px;letter-spacing:.3px}
 .ac-emblem{display:grid;place-items:center;width:38px;height:38px;background:#e5ecff;color:var(--ac-blue);border-radius:12px;font-size:21px}
@@ -63,11 +63,9 @@
 .ac-status{border-radius:20px;background:#e6f8f2;color:#08795c;font-size:12px;padding:3px 9px;white-space:nowrap}
 .ac-status.off{background:#f2f4f7;color:#8993a3}
 .ac-description,.ac-note{margin:0;padding:0 23px 12px;color:var(--ac-muted);font-size:13px;overflow-wrap:anywhere}
-.ac-roles{padding:0 22px 16px;gap:8px;flex-wrap:wrap;max-height:120px;overflow:auto}
-.ac-roles strong{font-size:13px;margin-right:6px}
-.access-page .ac-roles button{font-size:13px;gap:4px;padding:6px 12px;border:1px solid #dfe5ef;color:#5d6b81;border-radius:8px}
-.access-page .ac-roles button[aria-pressed=true],.access-page .ac-roles button:enabled:hover{border-color:#aec1fc;background:#eef3ff;color:#2d57d5}
-.ac-roles button:disabled{opacity:.68}
+.ac-panels{flex:none;flex-wrap:wrap;padding:0 22px 10px;gap:6px}
+.ac-panels small{font-size:12px;color:#71819a;margin-left:8px}
+.ac-panels + .shop-grants,.ac-panels + .members{border-top:1px solid var(--ac-line)}
 .ac-filter{flex-wrap:wrap;padding:14px 22px;border-top:1px solid var(--ac-line);gap:12px;color:#67758b;font-size:13px}
 .ac-filter strong{color:#1c304d;font-size:16px}
 .ac-filter:first-child{border:0;padding-block:19px}
@@ -78,6 +76,11 @@
 .ac-tabs button b{font-size:12px;font-weight:500;margin-left:3px;font-variant-numeric:tabular-nums}
 .ac-tabs button[aria-pressed=true],.ac-tabs button:hover{color:var(--ac-blue);background:#ecf2ff;font-weight:600}
 .ac-thead{height:40px;font-size:13px;background:#f5f7fb;color:#627089;font-weight:600;position:sticky;top:0;z-index:2;border-block:1px solid var(--ac-line)}
+/* 将原生折叠按钮的点击区铺满标题行，独立操作始终位于其上方。 */
+.access-page :is(.ac-group,.ac-fold-row){position:relative;isolation:isolate}
+.access-page :is(.ac-group,.ac-fold-row)>button[aria-expanded]::after{content:"";position:absolute;inset:0;cursor:pointer}
+.access-page :is(.ac-group,.ac-fold-row)>button[aria-expanded]:hover::after{background:#345de20a}
+.access-page :is(.ac-group,.ac-fold-row)>:is(.actions,.batch,.el-button){position:relative;z-index:1}
 .ac-group{min-height:40px;padding:0 22px;background:#fafbfd;border-bottom:1px solid #edf1f6}
 .ac-group > button{padding:8px 0;font-size:13px;font-weight:600;gap:8px}
 .ac-group small{color:var(--ac-muted);font-size:12px;font-weight:400}
@@ -91,7 +94,7 @@
 .ac-diffs b{color:#2a58d0;font-size:13px;white-space:nowrap}
 @media(max-width:1100px){
   .ac-layout{grid-template-columns:215px minmax(0,1fr);gap:10px}
-  .ac-filter{gap:6px}.ac-filter,.ac-profile,.ac-save,.ac-roles{padding-inline:13px}
+  .ac-filter{gap:6px}.ac-filter,.ac-profile,.ac-save{padding-inline:13px}
   .ac-level{display:none}
 }
 @media(max-width:800px){

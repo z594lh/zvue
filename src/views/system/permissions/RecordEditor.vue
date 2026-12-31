@@ -36,14 +36,11 @@
       </template>
       <template v-else>
         <el-form-item label="名称" required><el-input v-model.trim="form.name" :maxlength="role ? 50 : 100" /></el-form-item>
-        <el-form-item :label="role ? '角色标识' : '权限码'" required>
+        <el-form-item :label="role ? names.roles + '标识' : '权限码'" required>
           <el-input v-model.trim="form.code" :disabled="role && !!row" :maxlength="role ? 50 : 100" />
         </el-form-item>
-        <el-form-item v-if="role" label="角色类型">
-          <el-radio-group v-model="form.purpose" :disabled="!!row">
-            <el-radio-button value="function">功能角色</el-radio-button><el-radio-button value="shop">店铺角色</el-radio-button>
-          </el-radio-group>
-          <p>功能角色决定能做什么，店铺角色决定在哪些店铺生效。保存后不能换类型。</p>
+        <el-form-item v-if="role" label="授权范围">
+          <p>{{ purpose === 'shop' ? '只分配店铺范围，不改变功能权限和等级。' : '分配功能权限与管理等级，店铺范围通过店铺组设置。' }}</p>
         </el-form-item>
         <el-form-item v-if="role && form.purpose !== 'shop'" label="管理等级" required>
           <el-input-number v-model="form.authority_level" :disabled="admin" :min="admin ? 1 : 2" :max="99" :precision="0" />
@@ -74,17 +71,18 @@
 <script setup>
 import { reactive, ref } from 'vue'
 import { access, errorText } from '@/services/system/access'
-import { grouped } from './policy'
+import { grouped, roleLabel } from './policy'
 const props = defineProps({ editor: Object, menus: Array, catalog: Array, hasAi: Boolean, canBind: Boolean })
 const emit = defineEmits(['cancel', 'saved'])
 // 每次打开重新挂载，对当前记录生成独立表单快照。
 const { kind, row } = { ...props.editor }
 const role = kind === 'roles'
 const admin = role && row?.code === 'admin'
-const names = { users: '人员', roles: '角色', menus: '菜单', permissions: '权限' }
+const purpose = row?.purpose || props.editor.purpose || 'function'
+const names = { users: '人员', roles: roleLabel(purpose), menus: '菜单', permissions: '权限' }
 const defaults = {
   users: { account_type: 'human', username: '', nickname: '', password: '' },
-  roles: { purpose: 'function', name: '', code: '', description: '', authority_level: 3, status: 1 },
+  roles: { purpose, name: '', code: '', description: '', authority_level: 3, status: 1 },
   menus: { label: '', path: '', icon: '', sort_order: 0, status: 1, parent_id: 0, permission_id: null },
   permissions: { name: '', code: '', description: '', module: '', type: 'action' }
 }

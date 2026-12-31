@@ -45,18 +45,17 @@
   </section>
 </template>
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { Search, ArrowRight, ArrowDown } from '@element-plus/icons-vue'
+import { useGroupFolding } from './useGroupFolding'
 import GroupControls from './GroupControls.vue'
 import { filterPermission, grouped, setItem } from './policy'
 const props = defineProps({ kind: String, catalog: Array, menus: Array, busy: Boolean, readonly: Boolean })
 defineEmits(['edit', 'remove'])
 const isMenu = computed(() => props.kind === 'menus')
 const keyword = ref('')
-const folded = ref([])
 const moduleId = ref(null)
 const scroll = ref(null)
-watch([keyword, moduleId], () => { folded.value = []; scroll.value.scrollTop = 0 })
 const menuGroups = computed(() => {
   const parents = new Map(props.menus.filter(r => !r.parent_id).map(parent => [
     parent.id, { parent, label: parent.label, id: parent.id, items: [] }
@@ -76,6 +75,7 @@ const groups = computed(() => {
     .map(g => (g.parent && match(g.parent)) ? g : { ...g, items: g.items.filter(match) })
     .filter(g => g.items.length || (g.parent && match(g.parent)))
 })
+const folded = useGroupFolding(groups, keyword, moduleId, scroll)
 const count = computed(() => groups.value.reduce((n, g) => n + g.items.length + (g.parent ? 1 : 0), 0))
 const columns = computed(() => 'minmax(220px,1fr) 1.6fr 68px' + (isMenu.value ? ' 68px' : '') + (props.readonly ? '' : ' auto'))
 </script>

@@ -1,6 +1,6 @@
 <template>
   <span class="identity" :class="{ large }" :style="{color: ink,background: ink + '14'}">
-    <el-icon v-if="row.code"><UserFilled /></el-icon>
+    <el-icon v-if="row.code"><Shop v-if="row.purpose === 'shop'" /><UserFilled v-else /></el-icon>
     <el-image v-else-if="row.avatar" :src="row.avatar" fit="cover">
       <template #error>{{ initial }}</template>
     </el-image>
@@ -9,9 +9,9 @@
 </template>
 <script setup>
 import { computed } from 'vue'
-import { UserFilled } from '@element-plus/icons-vue'
+import { Shop, UserFilled } from '@element-plus/icons-vue'
 const props = defineProps({ row: Object, large: Boolean })
-const ink = computed(() => ['#315dec', '#087974', '#8552bf', '#bc5d26', '#3a669b'][props.row.id % 5])
+const ink = computed(() => props.row.code ? (props.row.purpose === 'shop' ? '#087974' : '#315dec') : ['#315dec', '#087974', '#8552bf', '#bc5d26', '#3a669b'][props.row.id % 5])
 const initial = computed(() => props.row.account_type === 'ai' ? 'AI' : (props.row.nickname || props.row.username || '?')[0].toUpperCase())
 </script>
 <style scoped>

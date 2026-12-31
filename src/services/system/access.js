@@ -13,6 +13,7 @@ async function read (request) {
 
 export const access = {
   workspace: () => read(api.get('/permissions/workspace')),
+  members: (id, params, signal) => read(api.get(`/roles/${id}/members`, { params, signal })),
   people: params => read(getAdminUsers(params)),
   menus: () => read(getAdminMenus()),
   catalog: async () => Object.entries(await read(getPermissionsTree()))

@@ -19,7 +19,7 @@
             <el-icon><ArrowRight v-if="collapsed.includes(g.id)" /><ArrowDown v-else /></el-icon>
             {{ g.label }} <small>{{ g.items.filter(r => r.enabled).length }} / {{ g.items.length }}</small>
           </button>
-          <button v-if="!isUser && g.items.some(editable)" class="batch" @click="batch(g.items)">
+          <button v-if="!isUser && !collapsed.includes(g.id) && g.items.some(editable)" class="batch" @click="batch(g.items)">
             {{ g.items.filter(editable).every(r => r.enabled) ? '取消本组可选项' : '全选本组可选项' }}
           </button>
         </div>
@@ -48,9 +48,10 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { ArrowDown, ArrowRight, Search, CircleCheckFilled, RemoveFilled } from '@element-plus/icons-vue'
+import { useGroupFolding } from './useGroupFolding'
 import GroupControls from './GroupControls.vue'
-import { describe, filterPermission, grouped, overrides, setItem } from './policy'
-const props = defineProps({ modelValue: Object, original: Object, scope: Object, catalog: Array, roles: Array,
+import { filterPermission, grouped, overrides, setItem } from './policy'
+const props = defineProps({ modelValue: Object, original: Object, scope: Object, catalog: Array,
   isUser: Boolean, disabled: Boolean, isAdmin: Boolean })
 const emit = defineEmits(['update:modelValue'])
 const modes = { inherit: '跟随角色', allow: '允许', deny: '拒绝' }
@@ -62,7 +63,6 @@ const filters = computed(() => {
 const keyword = ref('')
 const moduleId = ref(null)
 const mode = ref(0)
-const collapsed = ref([])
 const scroll = ref(null)
 const modules = computed(() => grouped(props.catalog))
 const allowed = computed(() => new Set(props.scope.allowed))
@@ -70,7 +70,7 @@ const editable = r => !props.disabled && (props.scope.admin || allowed.value.has
 const source = r => r.source.join('、') || '—'
 const changed = r => props.modelValue.grant_ids.includes(r.id) !== props.original.grant_ids.includes(r.id) ||
   props.modelValue.deny_ids?.includes(r.id) !== props.original.deny_ids?.includes(r.id)
-const rows = computed(() => describe(props.catalog, props.roles, props.modelValue)
+const rows = computed(() => props.catalog
   .filter(r => filterPermission(r, keyword.value, moduleId.value ?? null)))
 const match = (r, i) => {
   if (i === 1) return r.enabled
@@ -81,7 +81,7 @@ const match = (r, i) => {
 const totals = computed(() => filters.value.map((_, i) => rows.value.filter(r => match(r, i)).length))
 const groups = computed(() => grouped(rows.value.filter(r => match(r, mode.value))))
 watch(filters, list => { if (mode.value >= list.length) mode.value = 0 })
-watch([mode, moduleId, keyword], () => { collapsed.value = []; scroll.value.scrollTop = 0 })
+const collapsed = useGroupFolding(groups, keyword, moduleId, scroll, mode)
 function fold (id) { collapsed.value = setItem(collapsed.value, id, !collapsed.value.includes(id)) }
 function batch (items) {
   const list = items.filter(editable)
@@ -91,7 +91,7 @@ function batch (items) {
     if (enable) ids.add(r.id)
     else ids.delete(r.id)
   }
-  emit('update:modelValue', { grant_ids: [...ids] })
+  emit('update:modelValue', { ...props.modelValue, grant_ids: [...ids] })
 }
 </script>
 <style scoped>

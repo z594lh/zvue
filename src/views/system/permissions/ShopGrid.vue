@@ -1,14 +1,14 @@
 <template>
   <section class="shop-grants">
-    <header><strong>可访问店铺 · {{ rows.filter(r => r.enabled).length }} / {{ rows.length }}</strong>
+    <header><strong>已授权店铺 · {{ shops.filter(r => r.enabled).length }} / {{ shops.length }}</strong>
       <el-input v-model="query" clearable placeholder="查找店铺或站点" /></header>
-    <p>{{ admin ? '管理员可访问全部店铺，包括以后新增的店铺。' : personal ? '功能权限只在获准店铺内生效。个人拒绝优先于所有店铺角色。' : '此角色只分配数据范围，不改变成员的功能权限和管理等级。' }}</p>
+    <p>{{ admin ? '管理员可访问全部店铺，包括以后新增的店铺。' : personal ? '功能权限只在获准店铺内生效。个人拒绝优先于所有店铺组。' : '店铺组只分配数据范围，不改变成员的功能权限和管理等级。' }}</p>
     <article v-for="r in visible" :key="r.id">
       <div><strong>{{ r.shop_name }}</strong> <el-tag size="small" type="info">{{ marketName(r.marketplace_id) }}</el-tag>
-        <small>{{ r.source || (personal ? '无角色授权' : '店铺编号 ' + r.id) }}{{ r.status ? '' : ' · 已停用' }}</small></div>
-      <span :class="{ok: r.enabled}">{{ r.enabled ? '可访问' : '未授权' }}</span>
+        <small>{{ r.source || (personal ? '未加入相关店铺组' : '店铺编号 ' + r.id) }}{{ r.status ? '' : ' · 已停用' }}</small></div>
+      <span :class="{ok: r.enabled}">{{ r.enabled ? '已授权' : '未授权' }}</span>
       <el-radio-group v-if="personal" size="small" :model-value="r.mode" :disabled="admin || disabled" @change="v => update(r.id, v)">
-        <el-radio-button value="inherit">跟随角色</el-radio-button><el-radio-button value="yes">允许</el-radio-button><el-radio-button value="no">拒绝</el-radio-button>
+        <el-radio-button value="inherit">跟随店铺组</el-radio-button><el-radio-button value="yes">允许</el-radio-button><el-radio-button value="no">拒绝</el-radio-button>
       </el-radio-group>
       <el-switch v-else :model-value="r.enabled" :disabled="disabled" @change="v => update(r.id, v ? 'yes' : 'inherit')" />
     </article>
@@ -19,17 +19,11 @@
 import { computed, ref } from 'vue'
 import { marketName } from '@/components/shops/access'
 import { setItem } from './policy'
-const props = defineProps({ modelValue: Object, shops: Array, roles: Array, admin: Boolean, disabled: Boolean })
+const props = defineProps({ modelValue: Object, shops: Array, admin: Boolean, disabled: Boolean })
 const emit = defineEmits(['update:modelValue'])
 const query = ref('')
 const personal = computed(() => !!props.modelValue.role_ids)
-const rows = computed(() => props.shops.map(shop => {
-  const v = props.modelValue
-  const source = props.roles.filter(r => r.status && v.role_ids?.includes(r.id) && r.shop_ids.includes(shop.id)).map(r => r.name).join('、')
-  const mode = v.deny_shop_ids?.includes(shop.id) ? 'no' : v.shop_ids.includes(shop.id) ? 'yes' : 'inherit'
-  return { ...shop, source, mode, enabled: props.admin || mode === 'yes' || (mode === 'inherit' && !!source) }
-}))
-const visible = computed(() => rows.value.filter(s => (s.shop_name + marketName(s.marketplace_id)).includes(query.value.trim())))
+const visible = computed(() => props.shops.filter(s => (s.shop_name + marketName(s.marketplace_id)).includes(query.value.trim())))
 function update (id, mode) {
   const v = props.modelValue
   const next = { ...v, shop_ids: setItem(v.shop_ids, id, mode === 'yes') }
