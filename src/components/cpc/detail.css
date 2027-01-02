@@ -1,0 +1,11 @@
+.detail-header { flex-wrap:wrap; gap:12px; padding:18px 22px; border-bottom:1px solid #e5eaf4 }
+.detail-header .header-meta { display:flex; flex-wrap:wrap; gap:12px }
+.detail-body .detail-content { min-width:0; padding:16px 20px }
+.detail-body .detail-sidebar { background:#f7f9fd; padding:10px; border-right:1px solid #e4eaf4 }
+.detail-sidebar .sidebar-item { border-radius:7px; margin-bottom:4px }
+.detail-sidebar .sidebar-item.active { background:#e8efff; color:#254dc8; font-weight:600 }
+.detail-content :deep(.toolbar) { flex-wrap:wrap; gap:10px }
+.detail-content :deep(.table-panel) { overflow-x:auto }
+.detail-content :deep(.cpc-table th) { background:#f5f8fc; color:#506380; white-space:nowrap }
+.detail-content :deep(.cpc-table td) { font-variant-numeric:tabular-nums; padding:10px 7px }
+.detail-content :deep(.cpc-table tbody tr:hover) { background:#f5f8ff }

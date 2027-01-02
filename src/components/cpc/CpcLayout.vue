@@ -25,21 +25,24 @@
           filterable
           clearable
           :disabled="shopDisabled"
-          style="width:180px"
+          style="width:208px"
           @change="handleShopChange"
         >
           <el-option
             v-for="shop in shopList"
             :key="shop.id"
-            :label="shop.shop_name"
+            :label="shop.shop_name + ' · ' + marketLabel(shop.marketplace_id)"
             :value="shop.id"
           />
         </el-select>
-        <el-tooltip content="筛选所有 CPC 报表的时间范围，默认最近 30 天" placement="bottom">
+        <el-radio-group v-if="route.name === 'CpcCampaigns'" :model-value="quick" size="small" @change="setQuick">
+          <el-radio-button v-for="n in [1,7,14,30]" :key="n" :value="n">{{ n===1 ? '昨天' : '近'+n+'天' }}</el-radio-button>
+        </el-radio-group>
+        <el-tooltip :content="'按站点日历筛选，快捷范围截至昨天 · ' + zone" placement="bottom">
           <div class="date-range-pickers">
-            <el-date-picker v-model="startDate" type="date" placeholder="开始日期" value-format="YYYY-MM-DD" class="date-start-picker" @change="setStartDate" />
+            <el-date-picker v-model="startDate" type="date" :clearable="false" placeholder="开始日期" value-format="YYYY-MM-DD" class="date-start-picker" @change="setStartDate" />
             <span class="date-separator">~</span>
-            <el-date-picker v-model="endDate" type="date" placeholder="结束日期" value-format="YYYY-MM-DD" class="date-end-picker" @change="setEndDate" />
+            <el-date-picker v-model="endDate" type="date" :clearable="false" placeholder="结束日期" value-format="YYYY-MM-DD" class="date-end-picker" @change="setEndDate" />
           </div>
         </el-tooltip>
         <el-button size="small" @click="resetDateRange">重置日期</el-button>
@@ -63,16 +66,17 @@
 import { canManageCpc } from '@/composables/useCpcAccess'
 /* eslint-disable no-undef */
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { marketLabel } from '@/services/amazon/marketplaces'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ArrowLeft, ArrowRight, Refresh } from '@element-plus/icons-vue'
-import { useShopCache } from '@/composables/useShopCache'
+import { getCpcAccounts } from '@/services/cpc'
 import { useCpcDateRange } from '@/composables/useCpcDateRange'
 import { getCpcLatestReportDate, syncCpcEntities } from '@/services/cpc'
 import { cpcEntitySyncBusy, provideCpcEntityRefresh } from '@/composables/useCpcEntityRefresh'
 
 const route = useRoute()
-const { shopList, fetchShopList, defaultShopId } = useShopCache()
+const shopList = ref([])
 
 const props = defineProps({
   activeTab: { type: String, required: true },
@@ -85,7 +89,7 @@ const emit = defineEmits(['shopChange'])
 
 const selectedShopId = ref(null)
 const CPC_SHOP_KEY = 'cpc_shop_id'
-const { startDate, endDate, setStartDate, setEndDate, resetDateRange } = useCpcDateRange()
+const { startDate, endDate, setStartDate, setEndDate, resetDateRange, setZone, yesterday, zone } = useCpcDateRange()
 const latestDateLoading = ref(false)
 const syncing = cpcEntitySyncBusy
 const refreshChildren = provideCpcEntityRefresh()
@@ -139,7 +143,9 @@ const handleShopChange = (val) => {
   selectedShopId.value = val
   if (val) sessionStorage.setItem(CPC_SHOP_KEY, val)
   else sessionStorage.removeItem(CPC_SHOP_KEY)
-  emit('shopChange', val)
+  const shop = shopList.value.find(s => s.id === val)
+  if (shop) setZone(shop.timezone)
+  emit('shopChange', val, shop)
 }
 
 const fetchLatestDate = async () => {
@@ -147,12 +153,14 @@ const fetchLatestDate = async () => {
     ElMessage.warning('请先选择店铺')
     return
   }
+  const requested = selectedShopId.value
   latestDateLoading.value = true
   try {
     const res = await getCpcLatestReportDate({
       shop_id: selectedShopId.value,
       report_type: 'spCampaigns'
     })
+    if (disposed || requested !== selectedShopId.value) return
     if (res.data.status === 'success') {
       const latest = res.data.data?.latest_date
       if (!latest) {
@@ -173,25 +181,37 @@ const fetchLatestDate = async () => {
   }
 }
 
+// 选择的起止日均计入，按日历日期移动，不混用浏览器时区与 UTC。
+const move = (day, n) => new Date(Date.parse(day+'T00:00:00Z') + n*86400000).toISOString().slice(0,10)
+const quick = computed(() => [1,7,14,30].find(n => endDate.value === yesterday() && startDate.value === move(yesterday(),1-n)))
+function setQuick(n) {
+  const end = yesterday()
+  setStartDate(move(end,1-n))
+  setEndDate(end)
+}
+
 const shiftDate = (days) => {
   if (!startDate.value) return
-  const date = new Date(startDate.value)
-  date.setDate(date.getDate() + days)
-  const fmt = (d) => d.toISOString().split('T')[0]
-  const newDate = fmt(date)
+  const newDate = move(startDate.value,days)
   setStartDate(newDate)
   setEndDate(newDate)
 }
 
 onMounted(async () => {
-  await fetchShopList()
+  try {
+    const { data } = await getCpcAccounts()
+    if (disposed) return
+    if (data.status !== 'success') throw new Error()
+    shopList.value = Object.values(data.data).flat().map(s => ({ ...s, id:Number(s.shop_id) }))
+  } catch { if (!disposed) ElMessage.error('广告店铺加载失败'); return }
   const saved = sessionStorage.getItem(CPC_SHOP_KEY)
-  const defId = defaultShopId()
-  const initialId = saved ? Number(saved) : defId
+  const defId = (shopList.value.find(s => s.is_default) || shopList.value[0])?.id
+  const pinned = props.shopDisabled && route.query.shop_id
+  const initialId = pinned ? Number(pinned) : shopList.value.some(s => s.id === Number(saved)) ? Number(saved) : defId
   if (initialId && shopList.value.find(s => s.id === initialId)) {
-    selectedShopId.value = initialId
-    emit('shopChange', initialId)
-  }
+    handleShopChange(initialId)
+  } else if (pinned) ElMessage.warning('该店铺已不可用，请返回广告活动列表重新选择')
+  else ElMessage.info('暂无可用的广告账户，请核对店铺授权')
 })
 
 defineExpose({ shopId: selectedShopId })
@@ -246,7 +266,7 @@ defineExpose({ shopId: selectedShopId })
 .breadcrumb-link:hover { text-decoration: underline; }
 .breadcrumb-link:focus-visible { outline: 2px solid #409eff; outline-offset: 2px; }
 .breadcrumb-link[aria-current="page"] { color: #303133; font-weight: 600; }
-.breadcrumb-home { flex-shrink: 0; color: #009688; }
+.breadcrumb-home { flex-shrink: 0; color: #3056d4; }
 .breadcrumb-separator { flex-shrink: 0; color: #a8abb2; font-size: 18px; }
 @media (max-width: 1100px) {
   .cpc-breadcrumbs { flex-basis: 100%; }

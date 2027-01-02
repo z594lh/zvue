@@ -1,387 +1,252 @@
 <template>
   <CpcLayout active-tab="campaigns" :refresh-handler="fetchData" @shop-change="onShopChange">
-    <div class="cpc-campaign-page">
-      <!-- 筛选栏 -->
-      <div class="filter-panel">
-        <el-input v-model="filter.search" placeholder="活动名称 / ID" clearable style="width:160px" @keyup.enter="fetchData">
-          <template #prefix><el-icon><Search /></el-icon></template>
-        </el-input>
-        <el-select v-model="filter.state" placeholder="状态" clearable style="width:100px" @change="fetchData">
-          <el-option label="启用" value="enabled" />
-          <el-option label="暂停" value="paused" />
-          <el-option label="归档" value="archived" />
+    <section class="campaigns">
+      <div class="tools">
+        <el-input v-model="filter.search" placeholder="活动名称 / ID" clearable class="search" :prefix-icon="Search" @keyup.enter="search" @clear="search" />
+        <el-select v-model="filter.state" placeholder="全部状态" clearable @change="search">
+          <el-option label="启用" value="enabled" /><el-option label="暂停" value="paused" /><el-option label="归档" value="archived" />
         </el-select>
-          <el-select v-model="filter.targetingType" placeholder="类型" clearable style="width:100px" @change="fetchData">
-          <el-option label="自动" value="AUTO" />
-          <el-option label="手动" value="MANUAL" />
+        <el-select v-model="filter.targetingType" placeholder="全部类型" clearable @change="search">
+          <el-option label="自动" value="AUTO" /><el-option label="手动" value="MANUAL" />
         </el-select>
-        <el-button type="primary" class="btn-search" @click="fetchData">
-          <el-icon><Search /></el-icon> 搜索
-        </el-button>
-        <el-button @click="resetFilter">重置</el-button>
-        <el-button type="warning" class="btn-export" @click="handleExport">导出</el-button>
+        <el-button :icon="Filter" :type="advanced || filterCount ? 'primary' : ''" plain @click="advanced = !advanced">指标筛选{{ filterCount ? ' · '+filterCount : '' }}</el-button>
+        <el-button type="primary" @click="search">查询</el-button>
+        <el-button text @click="resetFilter">重置</el-button>
+        <el-button class="create" type="primary" :icon="Plus" :disabled="!canManageCpc || !shopId" @click="goCreate">创建广告</el-button>
       </div>
-
-      <div class="advanced-panel">
-        <div v-for="item in metricFilters" :key="item.field" class="metric-filter">
-          <span class="metric-label">{{ item.label }}</span>
-          <el-input-number
-            v-model="filter[`${item.field}_gte`]"
-            :precision="item.precision"
-            :step="item.step"
-            :min="0"
-            placeholder="≥"
-            controls-position="right"
-            style="width:90px"
-            @change="fetchData"
-          />
-          <span class="metric-sep">-</span>
-          <el-input-number
-            v-model="filter[`${item.field}_lte`]"
-            :precision="item.precision"
-            :step="item.step"
-            :min="0"
-            placeholder="≤"
-            controls-position="right"
-            style="width:90px"
-            @change="fetchData"
-          />
+      <div v-show="advanced" class="filters" @keyup.enter="search">
+        <div v-for="col in ranges" :key="col.key">
+          <label>{{ col.label }}{{ col.percent ? ' (%)' : '' }}</label>
+          <el-input-number v-model="filter[col.key+'_gte']" :min="0" :precision="col.integer ? 0 : 2" :controls="false" placeholder="最低" size="small" />
+          <span>–</span>
+          <el-input-number v-model="filter[col.key+'_lte']" :min="0" :precision="col.integer ? 0 : 2" :controls="false" placeholder="最高" size="small" />
         </div>
       </div>
-
-      <!-- 操作按钮 -->
-      <div class="action-panel">
-        <el-button type="primary" class="btn-create" :disabled="!canManageCpc" @click="goCreate">
-          <el-icon><Plus /></el-icon> 广告创建
-        </el-button>
-        <el-button type="success" class="btn-daily" @click="goToDailySummary">
-          汇总每日数据
-        </el-button>
-      </div>
-
-      <!-- 数据表格 -->
-      <div class="table-panel" v-loading="loading">
-        <table class="cpc-table">
-          <thead>
-            <tr>
-              <th width="40"><el-checkbox :disabled="!canManageCpc" v-model="selectAll" @change="toggleSelectAll" /></th>
-              <th width="180">广告活动</th>
-              <th width="60">有效</th>
-              <th width="60">类型</th>
-              <th width="120">竞价策略</th>
-              <th width="100">开始日期</th>
-              <th width="100">结束日期</th>
-              <th width="60">预算</th>
-              <th width="80">曝光量 <span class="sort-arrows" @click="sortBy('impressions')">↕</span></th>
-              <th width="80">点击次数 <span class="sort-arrows" @click="sortBy('clicks')">↕</span></th>
-              <th width="80">点击率 <span class="sort-arrows" @click="sortBy('ctr')">↕</span></th>
-              <th width="70">花费 <span class="sort-arrows" @click="sortBy('cost')">↕</span></th>
-              <th width="60">订单 <span class="sort-arrows" @click="sortBy('purchases_7d')">↕</span></th>
-              <th width="80">销售额 <span class="sort-arrows" @click="sortBy('sales_7d')">↕</span></th>
-              <th width="80">CPC <el-tooltip content="每次点击成本（Cost Per Click）" placement="top"><el-icon class="header-tip-icon"><Warning /></el-icon></el-tooltip> <span class="sort-arrows" @click="sortBy('cpc')">↕</span></th>
-              <th width="90">CVR <el-tooltip content="转化率（Conversion Rate）" placement="top"><el-icon class="header-tip-icon"><Warning /></el-icon></el-tooltip> <span class="sort-arrows" @click="sortBy('cvr')">↕</span></th>
-              <th width="80">CPA <el-tooltip content="单次获客成本（Cost Per Acquisition）" placement="top"><el-icon class="header-tip-icon"><Warning /></el-icon></el-tooltip> <span class="sort-arrows" @click="sortBy('cpa')">↕</span></th>
-              <th width="100">ACOS <el-tooltip content="广告销售成本比（Advertising Cost of Sales）" placement="top"><el-icon class="header-tip-icon"><Warning /></el-icon></el-tooltip> <span class="sort-arrows" @click="sortBy('acos')">↕</span></th>
-              <th width="100">操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in tableData" :key="row.campaign_id" :class="{ archived: row.state === 'ARCHIVED' }">
-              <td><el-checkbox :disabled="!canManageCpc" v-model="row._selected" /></td>
-              <td>
-                <div class="cell-campaign">
-                  <a v-bind="visit(['campaign',shopId,row.campaign_id])" class="link-campaign" @click="goToCampaignDetail(row)">{{ row.name }}</a>
-                  <div class="campaign-asins">
-                    <a v-for="(asin, idx) in row.campaigns_asin || []" :key="idx" class="link-asin" @click.stop>{{ asin }}</a>
-                  </div>
-                </div>
-              </td>
-              <td align="center">
-                <el-switch
-                  :model-value="row.state === 'ENABLED'"
-                  inline-prompt
-                  :disabled="!canManageCpc || !shopId || row._loading"
-                  :loading="row._loading"
-                  @change="(val) => toggleState(row, val)"
-                />
-              </td>
-              <td align="center">{{ row.targeting_type === 'AUTO' ? '自动' : '手动' }}</td>
-              <td align="center">{{ row.bidding_strategy_label || row.bidding_strategy || '--' }}</td>
-              <td align="center">{{ row.start_date || '-' }}</td>
-              <td align="center">
-                <span v-if="!canManageCpc">{{ row.end_date || '-' }}</span>
-                <span v-else-if="!row._editingEndDate" class="editable-cell" @click="startEditEndDate(row)">{{ row.end_date || '-' }}</span>
-                <el-date-picker
-                  v-else
-                  v-model="row._editEndDate"
-                  type="date"
-                  placeholder="结束日期"
-                  value-format="YYYY-MM-DD"
-                  clearable
-                  :disabled="row._endDateSaving"
-                  size="small"
-                  style="width:130px"
-                  @change="saveEndDate(row)"
-                  @blur="saveEndDate(row)"
-                />
-              </td>
-              <td align="right">
-                <span v-if="!canManageCpc">{{ formatNum(row.daily_budget) }}</span>
-                <span v-else-if="!row._editingBudget" class="editable-cell" @click="startEditBudget(row)">{{ formatNum(row.daily_budget) }}</span>
-                <el-input-number
-                  v-else
-                  v-model="row._editBudget"
-                  :disabled="row._budgetSaving"
-                  :min="0.01" :step="0.01" :precision="2"
-                  size="small" controls-position="right" style="width:90px"
-                  @blur="saveBudget(row)" @keyup.enter="saveBudget(row)"
-                />
-              </td>
-              <td align="right">{{ fmtInt(row.impressions) }}</td>
-              <td align="right">{{ fmtInt(row.clicks) }}</td>
-              <td align="right">{{ fmtPct(row.ctr) }}</td>
-              <td align="right">{{ formatNum(row.cost) }}</td>
-              <td align="right">{{ fmtInt(row.purchases_7d) }}</td>
-              <td align="right">{{ formatNum(row.sales_7d) }}</td>
-              <td align="right">{{ formatNum(row.cpc) }}</td>
-              <td align="right">{{ fmtPct(row.cvr) }}</td>
-              <td align="right">{{ formatNum(row.cpa) }}</td>
-              <td align="right">{{ fmtPct(row.acos) }}</td>
-              <td align="center">
-                <el-button size="small" type="primary" @click="openAnalysis(row)">查看每日数据</el-button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-
-        <!-- 合计行 -->
-        <div class="summary-row">
-          <span class="summary-label">合计</span>
-          <span class="summary-item">曝光量: {{ fmtInt(summary.impressions) }}</span>
-          <span class="summary-item">点击次数: {{ fmtInt(summary.clicks) }}</span>
-          <span class="summary-item">花费: {{ formatNum(summary.cost) }}</span>
-          <span class="summary-item">订单: {{ fmtInt(summary.purchases_7d) }}</span>
-          <span class="summary-item">销售额: {{ formatNum(summary.sales_7d) }}</span>
+      <div v-loading="loading" class="results">
+        <div class="overview">
+          <div v-for="col in cards" :key="col.key">
+            <small>{{ col.label }}{{ col.percent ? '' : col.integer ? '' : currency ? ' · '+currency : '' }}</small>
+            <strong>{{ format(summary?.[col.key],col) }}</strong>
+          </div>
         </div>
-
-        <!-- 分页 -->
-        <div class="pagination-wrap">
-          <el-pagination
-            v-model:current-page="page"
-            v-model:page-size="pageSize"
-            :total="total"
-            :page-sizes="[10, 20, 50, 100]"
-            layout="total, prev, pager, next, jumper, sizes"
-            @change="fetchData"
-          />
+        <div class="tools heading">
+          <strong>广告活动</strong><span class="count">{{ total }}</span>
+          <span class="hint">上方合计覆盖全部匹配活动 · 订单及销售额按 7 天归因</span>
+          <el-select v-model="order" class="ordering" @change="changeOrder">
+            <el-option v-for="c in sorts" :key="c.key" :label="c.label + (order===c.key && direction==='asc' ? ' ↑' : order===c.key ? ' ↓' : '')" :value="c.key" />
+          </el-select>
+          <el-tooltip content="优先采用平台创建事件。缺失时按投放开始日期排序，同时间按活动 ID 升序。" placement="top">
+            <el-icon class="help"><QuestionFilled /></el-icon>
+          </el-tooltip>
+          <el-button :disabled="!shopId" @click="goToDailySummary">汇总每日数据</el-button>
+          <el-dropdown @command="handleExport" :disabled="!total || exporting">
+            <el-button :icon="Download" :loading="exporting" :disabled="!total">导出</el-button>
+            <template #dropdown><el-dropdown-menu>
+              <el-dropdown-item command="page">当前页</el-dropdown-item>
+              <el-dropdown-item command="all">全部筛选结果</el-dropdown-item>
+            </el-dropdown-menu></template>
+          </el-dropdown>
+          <el-popover trigger="click" width="300" placement="bottom-end">
+            <template #reference><el-button :icon="Setting">列设置</el-button></template>
+            <el-checkbox-group v-model="visible" class="options">
+              <el-checkbox v-for="c in columns" :key="c.key" :value="c.key">{{ c.label }}</el-checkbox>
+            </el-checkbox-group>
+            <el-button link type="primary" @click="resetColumns">恢复默认列</el-button>
+          </el-popover>
+        </div>
+        <div class="grid">
+          <table>
+            <thead>
+              <tr>
+                <th class="name">广告活动</th>
+                <th v-for="col in shown" :key="col.key" :class="{number: col.metric}" :aria-sort="order===col.key ? (direction==='asc' ? 'ascending' : 'descending') : undefined">
+                  <button v-if="col.sort" :class="{chosen: order===col.key}" :title="col.tip || col.label" @click="sortBy(col.key)">
+                    {{ col.label }} <span>{{ order===col.key ? direction==='asc' ? '↑' : '↓' : '↕' }}</span>
+                  </button>
+                  <template v-else>{{ col.label }}</template>
+                </th>
+                <th class="actions">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in tableData" :key="row.campaign_id">
+                <td class="name">
+                  <button v-bind="visit(['campaign',shopId,row.campaign_id])" @click="goToCampaignDetail(row)">{{ row.name }}</button>
+                  <small>{{ row.campaign_id }}</small>
+                </td>
+                <td v-for="col in shown" :key="col.key" :class="{number: col.metric}">
+                  <template v-if="col.key==='state'">
+                    <el-tag v-if="row.state==='ARCHIVED'" type="info" size="small">归档</el-tag>
+                    <el-switch v-else :model-value="row.state==='ENABLED'" :disabled="!editable(row) || row._loading" :loading="row._loading" @change="toggleState(row, $event)" />
+                  </template>
+                  <template v-else-if="col.key==='targeting_type'">{{ typeLabel(row.targeting_type) }}</template>
+                  <template v-else-if="col.key==='bidding_strategy_label'">{{ row.bidding_strategy_label || row.bidding_strategy || '—' }}</template>
+                  <template v-else-if="col.key==='end_date' && editable(row)">
+                    <button v-if="!row._editingEndDate" class="edit" @click="startEditEndDate(row)">{{ row.end_date || '设置' }}</button>
+                    <el-date-picker v-else v-model="row._editEndDate" type="date" value-format="YYYY-MM-DD" clearable :disabled="row._endDateSaving" size="small" style="width:136px" @change="saveEndDate(row)" @blur="saveEndDate(row)" />
+                  </template>
+                  <template v-else-if="col.key==='daily_budget' && editable(row)">
+                    <button v-if="!row._editingBudget" class="edit" @click="startEditBudget(row)">{{ format(row.daily_budget,col) }}</button>
+                    <el-input-number v-else v-model="row._editBudget" :disabled="row._budgetSaving" :min="0.01" :step="0.01" :precision="2" size="small" controls-position="right" style="width:112px" @blur="saveBudget(row)" @keyup.enter="saveBudget(row)" />
+                  </template>
+                  <template v-else-if="col.key==='created'">
+                    <span :title="row.created_ms ? '平台创建时间 · 北京时间' : '缺少创建记录，按开始日期排序'">{{ row.created_ms ? historyTime(row.created_ms).split(' ')[0] : '—' }}</span>
+                  </template>
+                  <template v-else>{{ col.metric ? format(row[col.key],col) : row[col.key] || '—' }}</template>
+                </td>
+                <td class="actions">
+                  <button v-bind="visit(['daily', shopId, row.campaign_id])" @click="openAnalysis(row)">每日数据</button>
+                  <button v-bind="visit(['history', shopId, row.campaign_id])" @click="historyRow=row">历史记录</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <el-empty v-if="!loading && !tableData.length" :description="error || (shopId ? '暂无匹配的广告活动' : '请选择店铺')" />
+        </div>
+        <div class="pagination">
+          <el-pagination v-model:current-page="page" v-model:page-size="pageSize" :total="total" :page-sizes="[10,20,50,100]" layout="total, sizes, prev, pager, next, jumper" background :disabled="loading" @change="paginate" />
         </div>
       </div>
-    </div>
-
-    <!-- 分析弹窗 -->
-    <AnalysisDialog v-model="analysisVisible" :title="analysisTitle" :shop-id="shopId" :campaign-id="analysisCampaignId" />
+    </section>
+    <AnalysisDialog :key="shopId" v-model="analysisVisible" :title="analysisTitle" :shop-id="shopId" :campaign-id="analysisCampaignId" />
+    <OperationsDialog v-if="historyRow" :campaign="historyRow" :shop-id="shopId" :shop="shopLabel" @close="historyRow=null" />
   </CpcLayout>
 </template>
 
 <script setup>
-import { useVisitMarks } from '@/composables/workspace/useVisitMarks'
-import { canManageCpc, useCpcTableAccess, cpcWriteError } from '@/composables/useCpcAccess'
-/* eslint-disable no-undef */
-import { ref, reactive, computed, onMounted, watch } from 'vue'
+import { computed, ref, reactive, watch, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Warning } from '@element-plus/icons-vue'
+import { Filter, Download, Plus, QuestionFilled, Search, Setting } from '@element-plus/icons-vue'
+import { useVisitMarks } from '@/composables/workspace/useVisitMarks'
+import { canManageCpc, useCpcTableAccess, cpcWriteError } from '@/composables/useCpcAccess'
+import { useCpcDateRange } from '@/composables/useCpcDateRange'
+import { marketLabel } from '@/services/amazon/marketplaces'
 import CpcLayout from '@/components/cpc/CpcLayout.vue'
 import AnalysisDialog from '@/components/cpc/AnalysisDialog.vue'
+import OperationsDialog from '@/components/cpc/OperationsDialog.vue'
+import { cards, columns, ranges, sorts, typeLabel, format, useCampaignColumns, exportCampaigns } from '@/components/cpc/campaignColumns'
 import { getCpcCampaigns, updateCpcCampaign } from '@/services/cpc'
-import { exportToCSV } from '@/utils/export'
-import { useCpcDateRange } from '@/composables/useCpcDateRange'
-const { visit } = useVisitMarks()
+import { historyTime } from '@/utils/cpcHistory'
 
 const router = useRouter()
-const shopId = ref(null)
+const { visit } = useVisitMarks()
 const { startDate, endDate } = useCpcDateRange()
-const loading = ref(false)
-const tableData = ref([])
-const total = ref(0)
-const page = ref(1)
-const pageSize = ref(10)
-const selectAll = ref(false)
-useCpcTableAccess(tableData, selectAll, ['_editingBudget', '_editingEndDate'])
-const analysisVisible = ref(false)
-const analysisTitle = ref('')
-const analysisCampaignId = ref(null)
+const { visible, shown, resetColumns, loadColumns } = useCampaignColumns()
+const shopId = ref(null)
+const shopLabel = ref('')
+const analysisVisible = ref(false), analysisTitle = ref(''), analysisCampaignId = ref(null), historyRow = ref(null)
+const loading = ref(false), exporting = ref(false), advanced = ref(false), error = ref('')
+const total = ref(0), tableData = ref([]), summary = ref(null), currency = ref('')
+const page = ref(1), pageSize = ref(10), order = ref('created'), direction = ref('asc')
+const filter = reactive({ state:'enabled', search:'', targetingType:'' })
+const rangeKeys = ranges.flatMap(c => [c.key + '_gte', c.key + '_lte'])
+const filterCount = computed(() => ranges.filter(c => filter[c.key+'_gte'] != null || filter[c.key+'_lte'] != null).length)
+useCpcTableAccess(tableData, ref(false), ['_editingBudget', '_editingEndDate'])
+const editable = row => canManageCpc.value && row.state !== 'ARCHIVED' && row._shopId === shopId.value && tableData.value.includes(row)
 
-const filter = reactive({
-  search: '',
-  state: 'enabled',
-  targetingType: '',
-  impressions_gte: undefined,
-  impressions_lte: undefined,
-  clicks_gte: undefined,
-  clicks_lte: undefined,
-  ctr_gte: undefined,
-  ctr_lte: undefined,
-  cost_gte: undefined,
-  cost_lte: undefined,
-  cpc_gte: undefined,
-  cpc_lte: undefined,
-  purchases_7d_gte: undefined,
-  purchases_7d_lte: undefined,
-  cvr_gte: undefined,
-  cvr_lte: undefined,
-  cpa_gte: undefined,
-  cpa_lte: undefined,
-  sales_7d_gte: undefined,
-  sales_7d_lte: undefined,
-  acos_gte: undefined,
-  acos_lte: undefined,
-  daily_budget_gte: undefined,
-  daily_budget_lte: undefined
-})
-
-const sort = reactive({ by: 'cost', dir: 'desc' })
-
-const metricFilters = [
-  { field: 'impressions', label: '曝光量', precision: 0, step: 1 },
-  { field: 'clicks', label: '点击次数', precision: 0, step: 1 },
-  { field: 'ctr', label: '点击率(%)', precision: 2, step: 0.01 },
-  { field: 'cost', label: '花费', precision: 2, step: 0.01 },
-  { field: 'cpc', label: 'CPC', precision: 2, step: 0.01 },
-  { field: 'purchases_7d', label: '订单', precision: 0, step: 1 },
-  { field: 'cvr', label: 'CVR(%)', precision: 2, step: 0.01 },
-  { field: 'cpa', label: 'CPA', precision: 2, step: 0.01 },
-  { field: 'sales_7d', label: '销售额', precision: 2, step: 0.01 },
-  { field: 'acos', label: 'ACOS(%)', precision: 2, step: 0.01 },
-  { field: 'daily_budget', label: '日预算', precision: 2, step: 0.01 }
-]
-
-const buildFilterParams = () => {
-  const params = {
-    shop_id: shopId.value,
-    page: page.value,
-    page_size: pageSize.value,
-    sort_by: sort.by,
-    sort_dir: sort.dir,
-    search: filter.search,
-    state: filter.state,
-    targeting_type: filter.targetingType,
-    start_date: startDate.value || '',
-    end_date: endDate.value || ''
+let generation = 0, loaded = null, requested
+function pendingDate() {
+  return loading.value && requested?.start_date === startDate.value && requested?.end_date === endDate.value
+}
+function clearRows() {
+  loaded = null
+  tableData.value = []
+  total.value = 0
+  summary.value = null
+  currency.value = ''
+}
+function onShopChange(id, shop) {
+  shopLabel.value = shop ? shop.shop_name + ' · ' + marketLabel(shop.marketplace_id) : ''
+  shopId.value = id
+  analysisVisible.value = false
+  historyRow.value = null
+  clearRows()
+  search()
+}
+function params() {
+  const query = {
+    shop_id:shopId.value, page:page.value, page_size:pageSize.value, sort_by:order.value, sort_dir:direction.value,
+    search:filter.search, state:filter.state, targeting_type:filter.targetingType, start_date:startDate.value, end_date:endDate.value
   }
-  metricFilters.forEach(item => {
-    const gte = filter[`${item.field}_gte`]
-    const lte = filter[`${item.field}_lte`]
-    if (gte !== undefined && gte !== null && gte !== '') params[`${item.field}_gte`] = gte
-    if (lte !== undefined && lte !== null && lte !== '') params[`${item.field}_lte`] = lte
-  })
-  return params
+  for (const key of rangeKeys) if (filter[key] != null) query[key] = filter[key]
+  return query
 }
-
-watch([startDate, endDate], () => {
-  page.value = 1
-  fetchData()
-})
-
-const resetFilter = () => {
-  Object.assign(filter, {
-    search: '',
-    state: 'enabled',
-    targetingType: '',
-    impressions_gte: undefined,
-    impressions_lte: undefined,
-    clicks_gte: undefined,
-    clicks_lte: undefined,
-    ctr_gte: undefined,
-    ctr_lte: undefined,
-    cost_gte: undefined,
-    cost_lte: undefined,
-    cpc_gte: undefined,
-    cpc_lte: undefined,
-    purchases_7d_gte: undefined,
-    purchases_7d_lte: undefined,
-    cvr_gte: undefined,
-    cvr_lte: undefined,
-    cpa_gte: undefined,
-    cpa_lte: undefined,
-    sales_7d_gte: undefined,
-    sales_7d_lte: undefined,
-    acos_gte: undefined,
-    acos_lte: undefined,
-    daily_budget_gte: undefined,
-    daily_budget_lte: undefined
-  })
-  sort.by = 'cost'
-  sort.dir = 'desc'
-  page.value = 1
-  fetchData()
-}
-
-const summary = computed(() => {
-  return tableData.value.reduce((acc, row) => {
-    acc.impressions += Number(row.impressions) || 0
-    acc.clicks += Number(row.clicks) || 0
-    acc.cost += Number(row.cost) || 0
-    acc.purchases_7d += Number(row.purchases_7d) || 0
-    acc.sales_7d += Number(row.sales_7d) || 0
-    return acc
-  }, { impressions: 0, clicks: 0, cost: 0, purchases_7d: 0, sales_7d: 0 })
-})
-
-const onShopChange = (val) => {
-  shopId.value = val
-  page.value = 1
-  fetchData()
-}
-
-let fetchGeneration = 0
-const fetchData = async () => {
-  const version = ++fetchGeneration
-  if (!shopId.value) {
-    tableData.value = []
-    total.value = 0
-    return false
-  }
+async function fetchData() {
+  const seq = ++generation
+  error.value = ''
+  if (!shopId.value) { loading.value = false; clearRows(); return false }
+  const query = params()
+  requested = query
   loading.value = true
   try {
-    const res = await getCpcCampaigns(buildFilterParams())
-    if (version !== fetchGeneration || res.data.status !== 'success') return false
-    if (res.data.status === 'success') {
-      tableData.value = (res.data.data.list || []).map(item => ({
-        ...item,
-        _selected: false,
-        _loading: false,
-        _editingBudget: false,
-        _editBudget: Number(item.daily_budget) || 0,
-        _budgetSaving: false,
-        _editingEndDate: false,
-        _editEndDate: item.end_date || '',
-        _endDateSaving: false,
-        state: (item.state || '').toUpperCase()
-      }))
-      total.value = res.data.data.total || 0
-    }
+    const { data } = await getCpcCampaigns(query)
+    if (seq !== generation) return false
+    if (data.status !== 'success' || !data.data.summary) throw new Error()
+    const result = data.data
+    loadColumns(result.user_id)
+    loaded = { ...query, page:result.page }
+    tableData.value = result.list.map(item => ({
+      ...item, _shopId:query.shop_id, _editBudget:Number(item.daily_budget), _editEndDate:item.end_date || '',
+      state:(item.state || '').toUpperCase()
+    }))
+    total.value = result.total
+    page.value = result.page
+    summary.value = result.summary
+    currency.value = result.currency || ''
     return true
-  } catch { if (version === fetchGeneration) ElMessage.error('请求失败'); return false }
-  finally { if (version === fetchGeneration) loading.value = false }
+  } catch (e) {
+    if (seq === generation) { clearRows(); error.value = e.response?.data?.message || '读取失败，请重新查询' }
+    return false
+  } finally { if (seq === generation) loading.value = false }
 }
+function search() { page.value = 1; fetchData() }
+function paginate(p, size) {
+  if (!loading.value && loaded && (p !== loaded.page || size !== loaded.page_size)) fetchData()
+}
+function resetFilter() {
+  for (const key of rangeKeys) filter[key] = undefined
+  Object.assign(filter, { search:'', state:'enabled', targetingType:'' })
+  order.value = 'created'
+  direction.value = 'asc'
+  search()
+}
+function sortBy(key) {
+  if (key === order.value) { direction.value = direction.value === 'asc' ? 'desc' : 'asc'; search() }
+  else changeOrder(key)
+}
+function changeOrder(key) {
+  order.value = key
+  direction.value = ['created','start_date'].includes(key) ? 'asc' : 'desc'
+  search()
+}
+watch([startDate,endDate], () => { if (shopId.value && !pendingDate()) fetchData() })
+onBeforeUnmount(() => { generation++ })
 
-const sortBy = (field) => {
-  if (sort.by === field) {
-    sort.dir = sort.dir === 'desc' ? 'asc' : 'desc'
-  } else {
-    sort.by = field
-    sort.dir = 'desc'
-  }
-  fetchData()
+async function handleExport(scope) {
+  if (!loaded || exporting.value || loading.value) return
+  const seq = generation
+  exporting.value = true
+  try {
+    let rows = tableData.value
+    if (scope === 'all') {
+      const { data } = await getCpcCampaigns({ ...loaded, export:'all' })
+      if (seq !== generation) return
+      if (data.status !== 'success' || data.data.list.length !== data.data.total) throw new Error()
+      rows = data.data.list
+    }
+    if (!exportCampaigns(rows, scope === 'all' ? '全部筛选结果' : '当前页')) ElMessage.warning('暂无数据可导出')
+  } catch { if (seq === generation) ElMessage.error('导出失败，请重新查询') }
+  finally { exporting.value = false }
 }
 
 const toggleState = async (row, val) => {
-  if (!canManageCpc.value) return
+  if (!editable(row)) return
   row._loading = true
   try {
     await updateCpcCampaign(row.campaign_id, { shop_id: shopId.value, state: val ? 'enabled' : 'paused' })
     row.state = val ? 'ENABLED' : 'PAUSED'
+    if (editable(row) && loaded?.state) fetchData()
     ElMessage.success('更新成功')
   } catch (error) {
     ElMessage.error(cpcWriteError(error, '更新失败'))
@@ -390,12 +255,8 @@ const toggleState = async (row, val) => {
   }
 }
 
-const toggleSelectAll = (val) => {
-  tableData.value.forEach(row => { row._selected = val })
-}
-
 const goToCampaignDetail = (row) => {
-  router.push({ name: 'CpcCampaignDetail', params: { id: row.campaign_id } })
+  router.push({ name: 'CpcCampaignDetail', params: { id: row.campaign_id }, query: { shop_id:shopId.value } })
 }
 
 const openAnalysis = (row) => {
@@ -410,8 +271,14 @@ const startEditBudget = (row) => {
 }
 
 const saveBudget = async (row) => {
-  if (!canManageCpc.value || !row._editingBudget || row._budgetSaving) return
+  if (!editable(row) || !row._editingBudget || row._budgetSaving) return
   const newBudget = Number(row._editBudget)
+  if (!Number.isFinite(newBudget) || newBudget <= 0) {
+    row._editBudget = Number(row.daily_budget)
+    row._editingBudget = false
+    ElMessage.warning('请输入有效预算')
+    return
+  }
   if (newBudget === Number(row.daily_budget)) {
     row._editingBudget = false
     return
@@ -425,6 +292,7 @@ const saveBudget = async (row) => {
     row.daily_budget = newBudget
     ElMessage.success('预算更新成功')
     row._editingBudget = false
+    if (editable(row) && (loaded?.daily_budget_gte != null || loaded?.daily_budget_lte != null || loaded?.sort_by === 'daily_budget')) fetchData()
   } catch (error) {
     ElMessage.error(cpcWriteError(error, '预算更新失败'))
     row._editBudget = Number(row.daily_budget) || 0
@@ -439,7 +307,7 @@ const startEditEndDate = (row) => {
 }
 
 const saveEndDate = async (row) => {
-  if (!canManageCpc.value || !row._editingEndDate || row._endDateSaving) return
+  if (!editable(row) || !row._editingEndDate || row._endDateSaving) return
   const newEndDate = row._editEndDate || ''
   if (newEndDate === (row.end_date || '')) {
     row._editingEndDate = false
@@ -467,219 +335,52 @@ const goCreate = () => {
 }
 
 const goToDailySummary = () => {
-  analysisTitle.value = '所有广告活动汇总'
+  analysisTitle.value = '全店广告汇总'
   analysisCampaignId.value = null
   analysisVisible.value = true
 }
 
-const handleExport = () => {
-  const columns = [
-    { key: 'name', label: '广告活动' },
-    { key: 'state', label: '状态' },
-    { key: 'targeting_type', label: '类型' },
-    { key: 'bidding_strategy_label', label: '竞价策略' },
-    { key: 'start_date', label: '开始日期' },
-    { key: 'end_date', label: '结束日期' },
-    { key: 'daily_budget', label: '预算' },
-    { key: 'impressions', label: '曝光量' },
-    { key: 'clicks', label: '点击次数' },
-    { key: 'ctr', label: '点击率' },
-    { key: 'cost', label: '花费' },
-    { key: 'purchases_7d', label: '订单' },
-    { key: 'sales_7d', label: '销售额' },
-    { key: 'cpc', label: 'CPC' },
-    { key: 'cvr', label: 'CVR' },
-    { key: 'cpa', label: 'CPA' },
-    { key: 'acos', label: 'ACOS' }
-  ]
-  const ok = exportToCSV('广告活动列表', columns, tableData.value, (val, col, row) => {
-    if (col.key === 'state') return row.state === 'ENABLED' ? '启用' : (row.state === 'PAUSED' ? '暂停' : '归档')
-    if (col.key === 'targeting_type') return val === 'AUTO' ? '自动' : '手动'
-    if (['ctr', 'cvr', 'acos'].includes(col.key)) return val != null ? Number(val).toFixed(2) + '%' : '--'
-    if (['daily_budget', 'cost', 'cpc', 'cpa', 'sales_7d'].includes(col.key)) return val != null ? Number(val).toFixed(2) : '--'
-    if (['impressions', 'clicks', 'purchases_7d'].includes(col.key)) return val != null ? Number(val).toLocaleString() : '--'
-    return val
-  })
-  if (!ok) ElMessage.warning('暂无数据可导出')
-}
-
-const isEmptyVal = (val) => val == null || val === '' || Number(val) === 0 || Number.isNaN(Number(val))
-const formatNum = (val) => !isEmptyVal(val) ? Number(val).toFixed(2) : '--'
-const fmtInt = (val) => !isEmptyVal(val) ? Number(val).toLocaleString() : '--'
-const fmtPct = (val) => !isEmptyVal(val) ? Number(val).toFixed(2) + '%' : '--'
-
-onMounted(() => {
-  if (shopId.value) fetchData()
-})
 </script>
 
 <style scoped>
-.cpc-campaign-page {
-  background: #fff;
-  border-radius: 4px;
-  padding: 12px;
-}
-.filter-panel {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 8px;
-}
-.advanced-panel {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  padding: 10px;
-  background: #f8f9fa;
-  border-radius: 4px;
-  margin-bottom: 12px;
-}
-.metric-filter {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.metric-label {
-  font-size: 12px;
-  color: #606266;
-  min-width: 64px;
-  text-align: right;
-}
-.metric-sep {
-  color: #c0c4cc;
-}
-.action-panel {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-.btn-search {
-  background: #009688;
-  border-color: #009688;
-}
-.btn-export {
-  background: #ff9800;
-  border-color: #ff9800;
-  color: #fff;
-}
-.btn-create:not(:disabled) {
-  background: #009688;
-  border-color: #009688;
-}
-.btn-daily {
-  background: #409eff;
-  border-color: #409eff;
-  color: #fff;
-}
-.table-panel {
-  overflow-x: auto;
-}
-.cpc-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12px;
-}
-.cpc-table th {
-  background: #f5f7fa;
-  border: 1px solid #ebeef5;
-  padding: 8px 4px;
-  text-align: center;
-  font-weight: 600;
-  color: #606266;
-}
-.cpc-table td {
-  border: 1px solid #ebeef5;
-  padding: 6px 4px;
-  vertical-align: middle;
-}
-.cpc-table tbody tr:hover {
-  background: #f5f7fa;
-}
-.cpc-table tbody tr.archived {
-  background: #f0f0f0;
-  color: #999;
-}
-.sort-arrows {
-  cursor: pointer;
-  color: #909399;
-  font-size: 10px;
-}
-.sort-arrows:hover {
-  color: #009688;
-}
-.header-tip-icon {
-  color: #909399;
-  font-size: 12px;
-  vertical-align: middle;
-  margin-left: 2px;
-  cursor: pointer;
-}
-.header-tip-icon:hover {
-  color: #409eff;
-}
-.editable-cell { cursor: pointer; color: #409eff; }
-.editable-cell:hover { text-decoration: underline; }
-.cell-campaign { display: flex; flex-direction: column; gap: 4px; }
-.link-campaign {
-  color: #0000ee;
-  text-decoration: underline;
-  cursor: pointer;
-}
-.campaign-asins {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.link-asin {
-  color: #ff0000;
-  text-decoration: underline;
-  cursor: pointer;
-  font-size: 11px;
-}
-.status-badge {
-  display: inline-block;
-  padding: 2px 6px;
-  border-radius: 3px;
-  font-size: 11px;
-}
-.status-badge.success { background: #e8f5e9; color: #2e7d32; }
-.status-badge.warning { background: #fff3e0; color: #ef6c00; }
-.status-badge.danger { background: #ffebee; color: #c62828; }
-.status-badge.info { background: #e3f2fd; color: #1565c0; }
-.status-badge.gray { background: #f5f5f5; color: #757575; }
-.action-icons {
-  display: flex;
-  justify-content: center;
-  gap: 8px;
-}
-.icon-chart, .icon-info {
-  cursor: pointer;
-  font-size: 16px;
-  color: #409eff;
-}
-.icon-chart:hover, .icon-info:hover {
-  color: #009688;
-}
-.summary-row {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 10px 12px;
-  background: #fafafa;
-  border: 1px solid #ebeef5;
-  border-top: none;
-  font-size: 12px;
-}
-.summary-label {
-  font-weight: 600;
-}
-.summary-item {
-  color: #606266;
-}
-.pagination-wrap {
-  margin-top: 12px;
-  display: flex;
-  justify-content: flex-end;
-}
+.campaigns { background:white; border:1px solid #e1e7f1; border-radius:14px; padding:18px; color:#1a3051; font-size:13px; font-variant-numeric:tabular-nums }
+.tools,.filters,.filters>div,.pagination { display:flex; align-items:center; flex-wrap:wrap; gap:10px }
+.tools :deep(.el-button+.el-button) { margin-left:0 }
+.tools .search { width:clamp(210px,18vw,380px) }
+.tools .el-select { width:116px }
+.tools .create,.tools .ordering { margin-left:auto }
+.filters { background:#f6f8fc; padding:14px; border-radius:10px; margin-top:12px; gap:12px 18px }
+.filters label { width:74px; text-align:right; color:#4d637e }
+.filters .el-input-number { width:92px }
+.overview { display:grid; grid-template-columns:repeat(7,1fr); margin:18px 0 22px; border-radius:12px; overflow:hidden; background:#f5f8fd }
+.overview>div { padding:16px 18px; min-width:0 }
+.overview>div:first-child { color:white; background:linear-gradient(115deg,#2749ba,#4266e9); border-radius:12px }
+.overview small,.name small { display:block; font-size:12px; color:#687d9b }
+.overview>div:first-child small { color:#eef3ff }
+.overview strong { display:block; margin-top:7px; font-size:clamp(18px,1.22vw,26px); letter-spacing:-.02em; overflow-wrap:anywhere }
+.heading { margin:0 0 12px }
+.heading strong { font-size:16px }
+.count { padding:2px 8px; background:#eff3ff; color:#3658d3; border-radius:8px }
+.help,.hint { color:#70839e; font-size:12px }
+.help { cursor:help; font-size:15px }
+.grid { overflow-x:auto; scrollbar-color:#c6d0e0 transparent }
+table { min-width:100%; border-spacing:0; color:#243957; text-align:center; white-space:nowrap; font-size:clamp(12px,.69vw,14px) }
+th,td { padding:12px 10px; border-bottom:1px solid #e9eef6; background:#fff }
+th { background:#f4f7fc; color:#536683; font-weight:600 }
+tr:hover td { background:#f4f8ff }
+.grid button:not(.el-button) { border:none; background:none; font:inherit; color:inherit; padding:0; cursor:pointer }
+th span { color:#9aaac1 }
+.grid button:hover,.grid button.chosen,.actions button,.edit { color:#3056d4 }
+td button:hover { text-decoration:underline }
+.number { text-align:right }
+.name,.actions { position:sticky; z-index:1 }
+.name { left:0; min-width:198px; max-width:clamp(245px,19vw,510px); text-align:left; box-shadow:1px 0 #e9eef6 }
+.name button { white-space:normal; text-align:left; overflow-wrap:anywhere; font-weight:600; line-height:1.55 }
+.name small { font-size:11px; margin-top:3px }
+.actions { right:0; box-shadow:-1px 0 #e9eef6 }
+.actions button+button { margin-left:15px }
+.options { display:grid; grid-template-columns:1fr 1fr; margin-bottom:8px }
+.pagination { margin-top:14px; justify-content:flex-end; overflow:auto }
+@media(max-width:1450px) { .overview>div {padding:14px 12px} td,th {padding:10px 7px} .campaigns {padding:14px} }
+@media(max-width:1050px) { .overview {grid-template-columns:repeat(4,1fr)} .hint {display:none} }
 </style>

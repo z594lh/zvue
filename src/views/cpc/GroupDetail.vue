@@ -1,5 +1,5 @@
 <template>
-  <CpcLayout active-tab="groups" :breadcrumbs="breadcrumbs" :refresh-handler="refreshInfo" @shop-change="onShopChange">
+  <CpcLayout shop-disabled active-tab="groups" :breadcrumbs="breadcrumbs" :refresh-handler="refreshInfo" @shop-change="onShopChange">
     <div class="group-detail-page">
       <!-- 顶部标题区 -->
       <div class="detail-header">
@@ -9,7 +9,7 @@
             <el-switch
               :model-value="groupInfo?.state === 'ENABLED'"
               inline-prompt
-              :disabled="!canManageCpc || !shopId || stateLoading"
+              :disabled="!canManageCpc || !shopId || !(groupInfo && campaignInfo) || stateLoading || groupInfo?.state==='ARCHIVED'"
               :loading="stateLoading"
               @change="toggleGroupState"
             />
@@ -22,7 +22,8 @@
         </div>
       </div>
 
-      <div class="detail-body" :class="{ 'history-body': activeMenu === 'history' }">
+      <el-empty v-if="loadFailed" description="当前店铺无法读取此广告，请返回活动列表核对店铺" />
+      <div v-else-if="groupInfo && campaignInfo" class="detail-body" :class="{ 'history-body': activeMenu === 'history' }">
         <!-- 左侧导航 -->
         <div class="detail-sidebar">
           <div
@@ -70,12 +71,16 @@ const router = useRouter()
 const campaignId = route.params.id
 const adGroupId = route.params.adGroupId
 const shopId = ref(null)
+const loadFailed = ref(false)
 const groupInfo = ref(null)
 const campaignInfo = ref(null)
 const activeMenu = ref('ads')
 const stateLoading = ref(false)
 let groupRequest = 0, campaignRequest = 0
-const refreshInfo = async () => (await Promise.all([loadGroupInfo(), loadCampaignInfo()])).every(Boolean)
+const refreshInfo = async () => {
+  loadFailed.value = false
+  return (await Promise.all([loadGroupInfo(), loadCampaignInfo()])).every(Boolean)
+}
 const breadcrumbs = computed(() => [
   { key: 'campaign', label: `广告活动：${campaignInfo.value?.name || campaignId}`, to: { name: 'CpcCampaignDetail', params: { id: campaignId } } },
   { key: 'group', label: `广告组：${groupInfo.value?.name || adGroupId}`, to: { name: 'CpcGroupDetail', params: { id: campaignId, adGroupId } } }
@@ -107,6 +112,7 @@ const servingStatusType = computed(() => {
 })
 
 const onShopChange = (val) => {
+  loadFailed.value = false
   shopId.value = val
   groupInfo.value = null
   campaignInfo.value = null
@@ -119,7 +125,7 @@ const loadGroupInfo = async () => {
   const requestedShop = shopId.value
   if (!shopId.value || !campaignId || !adGroupId) return false
   try {
-    const res = await getCpcGroup(adGroupId, { shop_id: requestedShop })
+    const res = await getCpcGroup(adGroupId, { shop_id: requestedShop, campaign_id: campaignId })
     if (requestedShop !== shopId.value || version !== groupRequest) return false
     if (res.data.status === 'success') {
       const info = res.data.data || null
@@ -127,7 +133,12 @@ const loadGroupInfo = async () => {
       groupInfo.value = info
       return true
     }
-  } catch { if (requestedShop === shopId.value) ElMessage.error('获取广告组信息失败') }
+  } catch {
+    if (requestedShop !== shopId.value || version !== groupRequest) return false
+    ElMessage.error('获取广告组信息失败')
+  }
+  loadFailed.value = true
+  groupInfo.value = null
   return false
 }
 
@@ -144,7 +155,12 @@ const loadCampaignInfo = async () => {
       campaignInfo.value = info
       return true
     }
-  } catch { /* 活动信息失败不影响主流程 */ }
+  } catch {
+    if (requestedShop !== shopId.value || version !== campaignRequest) return false
+    ElMessage.error('获取广告活动信息失败')
+  }
+  loadFailed.value = true
+  campaignInfo.value = null
   return false
 }
 
@@ -164,7 +180,7 @@ const toggleGroupState = async (val) => {
 }
 
 const goBack = () => {
-  router.push({ name: 'CpcCampaignDetail', params: { id: campaignId } })
+  router.push({ name: 'CpcCampaignDetail', params: { id: campaignId }, query: { shop_id:shopId.value } })
 }
 
 onMounted(() => {
@@ -175,6 +191,7 @@ onMounted(() => {
 })
 </script>
 
+<style scoped src="../../components/cpc/detail.css"></style>
 <style scoped>
 .group-detail-page { background: #fff; min-height: calc(100vh - 120px); }
 .detail-header {

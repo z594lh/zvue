@@ -1,11 +1,15 @@
-import { ref, watch } from 'vue'
+import { ref } from 'vue'
 
 const CPC_DATE_KEY = 'cpc_date_range'
 
+const zone = ref('UTC')
+function yesterday() {
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone:zone.value }).format(new Date())
+  return new Date(Date.parse(today+'T00:00:00Z') - 86400000).toISOString().slice(0,10)
+}
 const getLast30Days = () => {
-  const end = new Date()
-  const start = new Date()
-  start.setDate(start.getDate() - 30)
+  const end = new Date(yesterday()+'T00:00:00Z')
+  const start = new Date(end.getTime() - 29 * 86400000)
   const fmt = (d) => d.toISOString().split('T')[0]
   return { startDate: fmt(start), endDate: fmt(end) }
 }
@@ -54,11 +58,6 @@ export function useCpcDateRange() {
     sessionStorage.setItem(CPC_DATE_KEY, JSON.stringify({ startDate: startDate.value, endDate: endDate.value }))
   }
 
-  // 保持 sessionStorage 与 ref 同步
-  watch([startDate, endDate], ([s, e]) => {
-    sessionStorage.setItem(CPC_DATE_KEY, JSON.stringify({ startDate: s, endDate: e }))
-  })
-
   const resetDateRange = () => {
     const { startDate: s, endDate: e } = getLast30Days()
     startDate.value = s
@@ -66,7 +65,13 @@ export function useCpcDateRange() {
     sessionStorage.setItem(CPC_DATE_KEY, JSON.stringify({ startDate: s, endDate: e }))
   }
 
+  function setZone(value) {
+    zone.value = value || 'UTC'
+    if (!sessionStorage.getItem(CPC_DATE_KEY)) resetDateRange()
+  }
+
   return {
+    zone, setZone, yesterday,
     startDate,
     endDate,
     setStartDate,

@@ -1,16 +1,16 @@
 <template>
   <div class="group-section">
     <div class="filter-panel">
-      <el-input v-model="filter.search" placeholder="搜索词 / ASIN" clearable style="width:160px" @keyup.enter="fetchData">
+      <el-input v-model="filter.search" placeholder="搜索词 / ASIN" clearable style="width:160px" @keyup.enter="search">
         <template #prefix><el-icon><Search /></el-icon></template>
       </el-input>
-      <el-select v-model="filter.targetingType" placeholder="投放类型" clearable style="width:100px" @change="fetchData">
+      <el-select v-model="filter.targetingType" placeholder="投放类型" clearable style="width:100px" @change="search">
         <el-option label="紧密匹配" value="紧密匹配" />
         <el-option label="宽泛匹配" value="宽泛匹配" />
         <el-option label="同类商品" value="同类商品" />
         <el-option label="关联商品" value="关联商品" />
       </el-select>
-      <el-button type="primary" @click="fetchData">
+      <el-button type="primary" @click="search">
         <el-icon><Search /></el-icon> 搜索
       </el-button>
       <el-button @click="resetFilter">重置</el-button>
@@ -28,7 +28,7 @@
           placeholder="≥"
           controls-position="right"
           style="width:90px"
-          @change="fetchData"
+          @change="search"
         />
         <span class="metric-sep">-</span>
         <el-input-number
@@ -39,7 +39,7 @@
           placeholder="≤"
           controls-position="right"
           style="width:90px"
-          @change="fetchData"
+          @change="search"
         />
       </div>
     </div>
@@ -87,7 +87,7 @@
             <td align="right">{{ fmtInt(row.purchases_7d) }}</td>
             <td align="right">${{ formatNum(row.sales_7d) }}</td>
             <td align="right">{{ fmtPct(row.acos) }}</td>
-            <td align="right">{{ formatNum(row.sales_7d / Math.max(row.cost, 0.01)) }}</td>
+            <td align="right">{{ formatNum(row.roas) }}</td>
             <td align="right">${{ formatNum(row.cpa) }}</td>
             <td align="right">{{ fmtPct(row.cvr) }}</td>
           </tr>
@@ -102,6 +102,7 @@
 </template>
 
 <script setup>
+import { formatNum, fmtInt, fmtPct } from '@/components/cpc/metrics'
 import { useVisitMarks } from '@/composables/workspace/useVisitMarks'
 import { useCpcEntityRefresh } from '@/composables/useCpcEntityRefresh'
 /* eslint-disable no-undef */
@@ -199,6 +200,7 @@ const sortBy = (field) => {
   fetchData()
 }
 
+function search() { page.value = 1; fetchData() }
 let fetchGeneration = 0
 const fetchData = async () => {
   const version = ++fetchGeneration
@@ -213,13 +215,13 @@ const fetchData = async () => {
       page_size: pageSize.value,
       ...buildFilter()
     })
-    if (version !== fetchGeneration || res.data.status !== 'success') return false
-    if (res.data.status === 'success') {
-      tableData.value = (res.data.data.list || []).map(item => ({ ...item, _selected: false, state: (item.state || '').toUpperCase() }))
-      total.value = res.data.data.total || 0
-    }
+    if (version !== fetchGeneration) return false
+    if (res.data.status !== 'success') throw new Error()
+    tableData.value = (res.data.data.list || []).map(item => ({ ...item, _selected: false, state: (item.state || '').toUpperCase() }))
+    total.value = res.data.data.total || 0
+    page.value = res.data.data.page || page.value
     return true
-  } catch { if (version === fetchGeneration) ElMessage.error('请求失败'); return false }
+  } catch { if (version === fetchGeneration) { tableData.value = []; total.value = 0; ElMessage.error('请求失败') } return false }
   finally { if (version === fetchGeneration) loading.value = false }
 }
 
@@ -246,7 +248,7 @@ const handleExport = () => {
     { key: 'cvr', label: 'CVR' }
   ]
   const ok = exportToCSV('搜索词报告', columns, tableData.value, (val, col, row) => {
-    if (col.key === 'roas') return formatNum(row.sales_7d / Math.max(row.cost, 0.01))
+    if (col.key === 'roas') return formatNum(row.roas)
     if (['ctr', 'acos', 'cvr'].includes(col.key)) return fmtPct(val)
     if (['cost', 'cpc', 'sales_7d', 'cpa'].includes(col.key)) return formatNum(val)
     if (['impressions', 'clicks', 'purchases_7d'].includes(col.key)) return fmtInt(val)
@@ -255,9 +257,6 @@ const handleExport = () => {
   if (!ok) ElMessage.warning('暂无数据可导出')
 }
 
-const formatNum = (val) => val != null && Number(val) !== 0 ? Number(val).toFixed(2) : '--'
-const fmtInt = (val) => val != null && Number(val) !== 0 ? Number(val).toLocaleString() : '--'
-const fmtPct = (val) => val != null && Number(val) !== 0 ? Number(val).toFixed(2) + '%' : '--'
 
 watch(() => props.shopId, (val) => { if (val) fetchData() }, { immediate: true })
 useCpcEntityRefresh(fetchData)

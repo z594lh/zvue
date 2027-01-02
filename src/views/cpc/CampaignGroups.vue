@@ -4,7 +4,7 @@
       <el-button type="primary" class="btn-create" :disabled="!canManageCpc || !shopId" @click="goCreateGroup">
         <el-icon><Plus /></el-icon> 创建广告组
       </el-button>
-      <el-input v-model="filter.search" placeholder="查找广告组" clearable style="width:220px" @keyup.enter="fetchData">
+      <el-input v-model="filter.search" placeholder="查找广告组" clearable style="width:220px" @keyup.enter="search" @clear="search">
         <template #prefix><el-icon><Search /></el-icon></template>
       </el-input>
       <el-dropdown @command="handleBatchCommand" :disabled="!canManageCpc || !selectedRows.length || batchLoading">
@@ -84,6 +84,7 @@
 </template>
 
 <script setup>
+import { formatNum, fmtInt, fmtPct } from '@/components/cpc/metrics'
 import { useVisitMarks } from '@/composables/workspace/useVisitMarks'
 import { canManageCpc, useCpcTableAccess, cpcWriteError } from '@/composables/useCpcAccess'
 import { useCpcEntityRefresh } from '@/composables/useCpcEntityRefresh'
@@ -115,11 +116,13 @@ const filter = reactive({ search: '', state: '' })
 
 const selectedRows = computed(() => tableData.value.filter(row => row._selected))
 
+function search() { page.value = 1; fetchData() }
 let fetchGeneration = 0
 const fetchData = async () => {
   const version = ++fetchGeneration
   if (!props.shopId || !props.campaignId) return false
   loading.value = true
+  selectAll.value = false
   try {
     const res = await getCpcGroups({
       campaign_id: props.campaignId,
@@ -131,26 +134,26 @@ const fetchData = async () => {
       search: filter.search,
       state: filter.state
     })
-    if (version !== fetchGeneration || res.data.status !== 'success') return false
-    if (res.data.status === 'success') {
-      tableData.value = (res.data.data.list || []).map(item => ({
-        ...item,
-        _selected: false,
-        _editing: false,
-        _editBid: Number(item.default_bid) || 0,
-        _loading: false,
-        _saving: false,
-        state: (item.state || '').toUpperCase()
-      }))
-      total.value = res.data.data.total || 0
-    }
+    if (version !== fetchGeneration) return false
+    if (res.data.status !== 'success') throw new Error()
+    tableData.value = (res.data.data.list || []).map(item => ({
+      ...item,
+      _selected: false,
+      _editing: false,
+      _editBid: Number(item.default_bid) || 0,
+      _loading: false,
+      _saving: false,
+      state: (item.state || '').toUpperCase()
+    }))
+    total.value = res.data.data.total || 0
+    page.value = res.data.data.page || page.value
     return true
-  } catch { if (version === fetchGeneration) ElMessage.error('请求失败'); return false }
+  } catch { if (version === fetchGeneration) { tableData.value = []; total.value = 0; ElMessage.error('请求失败') } return false }
   finally { if (version === fetchGeneration) loading.value = false }
 }
 
 const goToDetail = (row) => {
-  router.push({ name: 'CpcGroupDetail', params: { id: props.campaignId, adGroupId: row.ad_group_id } })
+  router.push({ name: 'CpcGroupDetail', params: { id: props.campaignId, adGroupId: row.ad_group_id }, query: { shop_id:props.shopId } })
 }
 
 const goCreateGroup = () => {
@@ -247,12 +250,9 @@ const handleExport = () => {
   if (!ok) ElMessage.warning('暂无数据可导出')
 }
 
-const formatNum = (val) => val != null && Number(val) !== 0 ? Number(val).toFixed(2) : '--'
-const fmtInt = (val) => val != null && Number(val) !== 0 ? Number(val).toLocaleString() : '--'
-const fmtPct = (val) => val != null && Number(val) !== 0 ? Number(val).toFixed(2) + '%' : '--'
 
 watch(() => props.shopId, (val) => { if (val) fetchData() }, { immediate: true })
-watch([startDate, endDate], () => { page.value = 1; fetchData() })
+watch([startDate, endDate], fetchData)
 useCpcEntityRefresh(fetchData)
 </script>
 

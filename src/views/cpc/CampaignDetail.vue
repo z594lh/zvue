@@ -1,5 +1,5 @@
 <template>
-  <CpcLayout active-tab="campaigns" :breadcrumbs="breadcrumbs" :refresh-handler="loadCampaignInfo" @shop-change="onShopChange">
+  <CpcLayout shop-disabled active-tab="campaigns" :breadcrumbs="breadcrumbs" :refresh-handler="loadCampaignInfo" @shop-change="onShopChange">
     <div class="campaign-detail-page">
       <!-- 顶部标题区 -->
       <div class="detail-header">
@@ -9,7 +9,7 @@
             <el-switch
               :model-value="campaignInfo?.state === 'ENABLED'"
               inline-prompt
-              :disabled="!canManageCpc || !shopId || stateLoading"
+              :disabled="!canManageCpc || !shopId || !(campaignInfo) || stateLoading || campaignInfo?.state==='ARCHIVED'"
               :loading="stateLoading"
               @change="toggleCampaignState"
             />
@@ -24,7 +24,8 @@
         </div>
       </div>
 
-      <div class="detail-body" :class="{ 'history-body': activeMenu === 'history' }">
+      <el-empty v-if="loadFailed" description="当前店铺无法读取此广告，请返回活动列表核对店铺" />
+      <div v-else-if="campaignInfo" class="detail-body" :class="{ 'history-body': activeMenu === 'history' }">
         <!-- 左侧导航 -->
         <div class="detail-sidebar">
           <div
@@ -71,6 +72,7 @@ const route = useRoute()
 const router = useRouter()
 const campaignId = route.params.id
 const shopId = ref(null)
+const loadFailed = ref(false)
 const campaignInfo = ref(null)
 const activeMenu = ref('groups')
 const stateLoading = ref(false)
@@ -107,6 +109,7 @@ const servingStatusType = computed(() => {
 })
 
 const onShopChange = (val) => {
+  loadFailed.value = false
   shopId.value = val
   campaignInfo.value = null
   loadCampaignInfo()
@@ -123,10 +126,16 @@ const loadCampaignInfo = async () => {
       const info = res.data.data || {}
       if (info.state) info.state = info.state.toUpperCase()
       if (info.daily_budget != null) info.daily_budget = Number(info.daily_budget)
+      loadFailed.value = false
       campaignInfo.value = info
       return true
     }
-  } catch { if (requestedShop === shopId.value) ElMessage.error('获取广告活动信息失败') }
+  } catch {
+    if (requestedShop !== shopId.value || version !== campaignRequest) return false
+    ElMessage.error('获取广告活动信息失败')
+  }
+  loadFailed.value = true
+  campaignInfo.value = null
   return false
 }
 
@@ -154,6 +163,7 @@ const formatNum = (val) => val != null && Number(val) !== 0 ? Number(val).toFixe
 onMounted(() => { if (shopId.value) loadCampaignInfo() })
 </script>
 
+<style scoped src="../../components/cpc/detail.css"></style>
 <style scoped>
 .campaign-detail-page { background: #fff; min-height: calc(100vh - 120px); }
 .detail-header {

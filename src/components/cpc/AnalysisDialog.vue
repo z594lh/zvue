@@ -2,7 +2,7 @@
   <el-dialog
     v-model="visible"
     :title="dialogTitle"
-    width="1180px"
+    width="min(1180px,94vw)" align-center
     :close-on-click-modal="true"
     destroy-on-close
     class="cpc-analysis-dialog"
@@ -16,7 +16,7 @@
       <el-button type="primary" class="btn-search" @click="fetchData">搜索</el-button>
     </div>
 
-    <el-table v-loading="loading" :data="tableData" stripe border size="small" style="width:100%" show-summary :summary-method="getSummaries">
+    <el-table v-loading="loading" :data="tableData" stripe border size="small" style="width:100%" max-height="58vh" show-summary :summary-method="getSummaries">
       <el-table-column prop="report_date" label="日期" width="110" align="center" fixed />
       <el-table-column prop="impressions" label="曝光量" width="90" align="right">
         <template #default="{ row }">{{ fmtInt(row.impressions) }}</template>
@@ -56,9 +56,11 @@
 </template>
 
 <script setup>
+import { formatNum, fmtInt, fmtPct } from '@/components/cpc/metrics'
 /* eslint-disable no-undef */
 import { ref, computed, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { useCpcDateRange } from '@/composables/useCpcDateRange'
 import { getCpcDailyData } from '@/services/cpc'
 
 const props = defineProps({
@@ -74,28 +76,26 @@ const visible = ref(false)
 const loading = ref(false)
 const tableData = ref([])
 
-const getLast10Days = () => {
-  const end = new Date()
-  const start = new Date()
-  start.setDate(start.getDate() - 10)
-  const fmt = (d) => d.toISOString().split('T')[0]
-  return { startDate: fmt(start), endDate: fmt(end) }
-}
-
-const defaultDateRange = getLast10Days()
-const startDate = ref(defaultDateRange.startDate)
-const endDate = ref(defaultDateRange.endDate)
+const range = useCpcDateRange()
+const startDate = ref(''), endDate = ref('')
 
 const isSummary = computed(() => !props.campaignId)
-const dialogTitle = computed(() => isSummary.value ? '所有广告活动汇总' : `广告活动详情:${props.title}`)
+const dialogTitle = computed(() => isSummary.value ? '全店广告汇总 · 不限活动状态' : `广告活动详情:${props.title}`)
 
 watch(() => props.modelValue, (val) => {
   visible.value = val
-  if (val) fetchData()
+  if (val) {
+    startDate.value = range.startDate.value
+    endDate.value = range.endDate.value
+    fetchData()
+  } else generation++
 })
 watch(visible, (val) => { emit('update:modelValue', val) })
 
+let generation = 0
 const fetchData = async () => {
+  const seq = ++generation
+  tableData.value = []
   if (!props.shopId) return
   loading.value = true
   try {
@@ -109,11 +109,12 @@ const fetchData = async () => {
       params.id = props.campaignId
     }
     const res = await getCpcDailyData(params)
+    if (seq !== generation) return
     if (res.data.status === 'success') {
       tableData.value = res.data.data.list || []
     }
-  } catch { ElMessage.error('请求失败') }
-  finally { loading.value = false }
+  } catch { if (seq === generation) ElMessage.error('请求失败') }
+  finally { if (seq === generation) loading.value = false }
 }
 
 const onStartDateChange = (val) => {
@@ -130,9 +131,6 @@ const onEndDateChange = (val) => {
   fetchData()
 }
 
-const formatNum = (val) => val != null ? Number(val).toFixed(2) : '-'
-const fmtInt = (val) => val != null ? Number(val).toLocaleString() : '-'
-const fmtPct = (val) => val != null ? Number(val).toFixed(2) + '%' : '-'
 
 const getSummaries = (param) => {
   const { columns, data } = param

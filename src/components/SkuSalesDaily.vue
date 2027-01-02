@@ -8,8 +8,25 @@
     <div class="totals" v-if="totals && !error">
       <span v-for="[k,label] in breakdown" :key="k">{{label}} <b>{{number(totals[k])}}</b></span>
     </div>
+    <div v-if="canReview" class="daily-history-guide">
+      <el-icon><Clock /></el-icon>
+      <span v-if="countFailed">运营记录数量暂不可用，仍可点击日期旁的图标查询</span>
+      <span v-else-if="countLoading">正在核对每日运营记录…</span>
+      <span v-else>蓝色表示有运营记录，紫色表示已查看。点击时钟查看{{ adsAvailable ? ' Listing 和广告' : ' Listing（未绑定广告账户）' }}记录。</span>
+    </div>
     <el-table :data="pageRows" v-loading="loading" stripe max-height="440">
-      <el-table-column prop="date" label="日期" width="120" fixed="left" />
+      <el-table-column prop="date" label="日期" :width="canReview ? 148 : 120" fixed="left">
+        <template #default="{row}">
+          <div class="daily-date"><span>{{ row.date }}</span>
+            <el-tooltip v-if="canReview" :content="hint(row.date)" placement="top" :show-after="160">
+              <button type="button" class="history-icon" :class="{active:hasEvents(row.date), failed:countFailed}"
+                v-bind="indicator(visitKey(row.date))" :aria-label="row.date+' 运营历史 '+hint(row.date)" @click="picked=row.date">
+                <el-icon><Clock /></el-icon>
+              </button>
+            </el-tooltip>
+          </div>
+        </template>
+      </el-table-column>
       <el-table-column label="销量" min-width="75" align="right"><template #default="{row}">{{ number(row.sales,0) }}</template></el-table-column>
       <el-table-column label="销售额" min-width="100" align="right"><template #default="{row}">{{ number(row.revenue) }}</template></el-table-column>
       <el-table-column label="广告销售额" min-width="110" align="right"><template #default="{row}">{{ number(row.ad_revenue) }}</template></el-table-column>
@@ -25,12 +42,19 @@
       <h3>销量与利润趋势</h3><p class="daily-note">完整查询区间，不受上方分页影响；左轴销量（柱状），右轴利润（折线）。</p>
       <div class="daily-chart"><PerformanceTrendChart :rows="chartRows" :metrics="metrics" :currency="currency" :height="360" /></div>
     </section>
+    <OperationHistoryDialog v-if="visible && picked && canReview" :key="picked" :item="meta" :date="picked"
+      @close="picked=''" @viewed="day=>mark(visitKey(day))" />
     <template #footer><el-button @click="close">关闭</el-button></template>
   </el-dialog>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onDeactivated, ref } from 'vue'
+import { computed, onBeforeUnmount, onDeactivated, ref, defineAsyncComponent } from 'vue'
+import { Clock } from '@element-plus/icons-vue'
+import { useVisitMarks } from '@/composables/workspace/useVisitMarks'
+import { hasPermission } from '@/composables/usePermission'
+import { readOperations } from './operation-history/readOperations'
+const OperationHistoryDialog = defineAsyncComponent(()=>import('./operation-history/OperationHistoryDialog.vue'))
 import { ElMessage } from 'element-plus'
 import { getSkuSalesTrend } from '@/services/api.js'
 import PerformanceTrendChart from '@/components/PerformanceTrendChart.vue'
@@ -40,15 +64,44 @@ const page=ref(1),pageSize=ref(20)
 const dates=ref(null),totals=ref(null)
 const breakdown=[['sales_amount','销售额'],['gross_profit','区间利润'],['ad_cost','广告费'],['product_cost','产品成本'],['headway_cost','头程'],['fba_fees','配送费'],['platform_fees','佣金'],['refund_amount','退款'],['other_fees','其他费用']]
 let requestVersion=0
+const { mark, indicator }=useVisitMarks()
+const canReview=ref(false), picked=ref(''), counts=ref({}), countLoading=ref(false), countFailed=ref(false), adsAvailable=ref(true)
+const visitKey=day=>['operations',meta.value.shopId,meta.value.market,meta.value.sku,day]
+const hasEvents=day=>Boolean(counts.value[day]?.listing || counts.value[day]?.ads)
+function hint(day) {
+  if (countLoading.value || countFailed.value) return '点击查看当日运营历史'
+  const c=counts.value[day]
+  if (!c) return '当天暂无已记录操作，点击查看相邻日期'
+  return ['Listing '+c.listing+' 条',adsAvailable.value?'广告 '+c.ads+' 条':'',
+    c.uncertain?'其中 '+c.uncertain+' 条仅按当前关系关联':'',c.rejected?'含 '+c.rejected+' 条被拒绝的提交':''].filter(Boolean).join(' · ')
+}
+async function loadCounts(context,data,version) {
+  countLoading.value=true
+  try {
+    const result=await readOperations(context,data.start_date,data.end_date,{view:'counts'})
+    if(version!==requestVersion) return
+    counts.value=result.days
+    adsAvailable.value=result.ads_available
+    meta.value.zone=result.zone
+  } catch (e) {
+    if (version!==requestVersion) return
+    if (e.response?.status===403) { canReview.value=false; picked.value='' }
+    else countFailed.value=true
+  } finally { if(version===requestVersion) countLoading.value=false }
+}
+function clearOperations() {
+  counts.value={}; picked.value=''; countLoading.value=false; countFailed.value=false; adsAvailable.value=true
+}
 const metrics=[{key:'sales',label:'销量',axis:'quantity',type:'bar',color:'#527eea'},{key:'profit',label:'利润',axis:'amount',color:'#34b7a5'}]
 const pageRows=computed(()=>[...rows.value].sort((a,b)=>b.date.localeCompare(a.date)).slice((page.value-1)*pageSize.value,page.value*pageSize.value))
 const chartRows=computed(()=>rows.value.map(row=>({...row,business_date:row.date})))
 const number=(value,digits=2)=>value==null?'—':Number(value).toLocaleString('zh-CN',{minimumFractionDigits:digits,maximumFractionDigits:digits})
 const percent=value=>value==null?'—':`${(Number(value)*100).toFixed(2)}%`
 const profitClass=value=>value==null?'':Number(value)>0?'daily-profit':Number(value)<0?'daily-loss':''
-const clear=()=>{requestVersion++;loading.value=false;rows.value=[];currency.value='';rangeText.value='';error.value=''}
+const clear=()=>{requestVersion++;clearOperations();loading.value=false;rows.value=[];currency.value='';rangeText.value='';error.value=''}
 const close=()=>{visible.value=false;clear()}
 const load=async()=>{
+  clearOperations()
   const version=++requestVersion,context={...meta.value}
   loading.value=true;totals.value=null;rows.value=[];currency.value='';rangeText.value='';error.value='';page.value=1
   try{
@@ -67,6 +120,7 @@ const load=async()=>{
       if(row.has_report)return {...row,acos:Number(row.ad_revenue)>0?row.acos:null,tacos:Number(row.revenue)>0?row.tacos:null}
       return {...row,...Object.fromEntries(['sales','revenue','ad_revenue','sales_ad','ad_cost','profit','acos','tacos'].map(key=>[key,null]))}
     })
+    if (canReview.value && data.start_date && data.end_date && rows.value.length) loadCounts(context,data,version)
     totals.value=data.totals;currency.value=data.currency || '';rangeText.value=data.end_date?`${data.start_date} 至 ${data.end_date}（已有日报 ${rows.value.filter(r=>r.has_report).length} / ${rows.value.length} 天）`:'该 SKU 暂无日报'
   }catch(err){if(version===requestVersion && visible.value){rows.value=[];error.value=err.response?.data?.message || err.message}}
   finally{if(version===requestVersion)loading.value=false}
@@ -74,7 +128,11 @@ const load=async()=>{
 const open=(row,selectedShop,shops)=>{
   const shopId=Number(row.shop_id ?? selectedShop)
   if(!Number.isInteger(shopId) || shopId<=0 || !row.sku){ElMessage.warning('请先选择店铺再查看每日数据');return}
-  close();meta.value={sku:row.sku,name:row.product_name || '',shopId,shopName:shops.find(shop=>Number(shop.id)===shopId)?.shop_name || `店铺 ${shopId}`}
+  close()
+  const shop=shops.find(s=>Number(s.id)===shopId)
+  const market=row.marketplace_id || shop?.marketplace_id
+  canReview.value=Boolean(market && hasPermission('reports:page') && hasPermission('amazon_listings:page'))
+  meta.value={sku:row.sku,name:row.product_name || '',shopId,market,zone:row.zone,shopName:shop?.shop_name || row.shop_name || `店铺 ${shopId}`}
   dates.value=null;days.value=30;page.value=1;pageSize.value=20;visible.value=true;load()
 }
 onDeactivated(close)
@@ -83,6 +141,14 @@ defineExpose({open,close})
 </script>
 
 <style>
+.sku-sales-daily-dialog .daily-date,.sku-sales-daily-dialog .daily-history-guide{display:flex;gap:6px;align-items:center}
+.sku-sales-daily-dialog .daily-history-guide{color:#74839a;font-size:12px;margin:12px 0}
+.sku-sales-daily-dialog .history-icon{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border:0;border-radius:7px;background:transparent;color:#94a3b8;cursor:pointer;font-size:16px}
+.sku-sales-daily-dialog .history-icon.active,.sku-sales-daily-dialog .daily-history-guide i{color:#3367db}
+.sku-sales-daily-dialog .history-icon.failed{color:#b56a0c}
+.sku-sales-daily-dialog .history-icon.visit-seen{background:#f4edff}
+.sku-sales-daily-dialog .history-icon:hover{background:#e6efff;color:#2852bd}
+
 .sku-sales-daily-dialog .totals{display:flex;gap:12px 20px;flex-wrap:wrap;padding:12px;background:#f3f7fe;font-size:13px;line-height:1.8;color:#536584}
 .sku-sales-daily-dialog .totals b{color:#17386b}
 .sku-sales-daily-dialog{display:flex;flex-direction:column;max-height:90vh;margin-top:5vh !important;border-radius:12px}

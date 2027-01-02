@@ -1397,6 +1397,8 @@ export const getSkuSalesList = (params = {}) => {
  * 获取 SKU 销售趋势数据（按天）
  * @param {Object} params {sku, shop_id, start_date, end_date, days}
  */
+export const getSkuOperations = params => api.get('/reports/sku-sales/operations', { params, timeout: 20000 });
+
 export const getSkuSalesTrend = (params = {}) => {
   return api.get('/reports/sku-sales/trend', { params });
 };

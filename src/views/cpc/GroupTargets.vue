@@ -6,7 +6,7 @@
         <el-button type="primary" class="btn-create" :disabled="!canManageCpc || !shopId" @click="openAutoTargetEdit">
           <el-icon><Edit /></el-icon> 调整自动投放
         </el-button>
-        <el-input v-model="filter.search" placeholder="查找投放" clearable style="width:220px" @keyup.enter="fetchData">
+        <el-input v-model="filter.search" placeholder="查找投放" clearable style="width:220px" @keyup.enter="search" @clear="search">
           <template #prefix><el-icon><Search /></el-icon></template>
         </el-input>
         <el-dropdown @command="handleBatchCommand" :disabled="!canManageCpc || !selectedRows.length || batchLoading">
@@ -87,7 +87,7 @@
         <el-button type="primary" class="btn-create" :disabled="!canManageCpc || !shopId" @click="openAddKeywordModal">
           <el-icon><Plus /></el-icon> 添加关键词
         </el-button>
-        <el-input v-model="filter.search" placeholder="找到目标" clearable style="width:220px" @keyup.enter="fetchData">
+        <el-input v-model="filter.search" placeholder="找到目标" clearable style="width:220px" @keyup.enter="search" @clear="search">
           <template #prefix><el-icon><Search /></el-icon></template>
         </el-input>
         <el-dropdown @command="handleBatchCommand" :disabled="!canManageCpc || !selectedRows.length || batchLoading">
@@ -309,6 +309,7 @@
 </template>
 
 <script setup>
+import { formatNum, fmtInt, fmtPct } from '@/components/cpc/metrics'
 import { canManageCpc, useCpcTableAccess, cpcWriteError } from '@/composables/useCpcAccess'
 import { useCpcEntityRefresh } from '@/composables/useCpcEntityRefresh'
 import { dictionaryMap,dictionaryLabel } from '@/utils/businessDictionary'
@@ -360,11 +361,13 @@ const stateLabel = (val) => {
 
 const selectedRows = computed(() => tableData.value.filter(row => row._selected))
 
+function search() { page.value = 1; fetchData() }
 let fetchGeneration = 0
 const fetchData = async () => {
   const version = ++fetchGeneration
   if (!props.shopId || !props.campaignId || !props.adGroupId) return false
   loading.value = true
+  selectAll.value = false
   try {
     if (isAuto.value) {
       const res = await getCpcTargetsAuto({
@@ -378,16 +381,15 @@ const fetchData = async () => {
         search: filter.search,
         state: filter.state
       })
-      if (version !== fetchGeneration || res.data.status !== 'success') return false
-      if (res.data.status === 'success') {
-        let list = res.data.data.list || []
-        list = list.filter(item => autoExpressions.includes(item.resolved_expression))
-          // 固定紧密、宽泛、同类、关联顺序，不按曝光、花费等指标排列。
-          .sort((a, b) => autoExpressions.indexOf(a.resolved_expression) - autoExpressions.indexOf(b.resolved_expression))
-          .map(item => ({ ...item, resolved_expression_label: item.resolved_expression_label || expressionMap[item.resolved_expression] || item.resolved_expression }))
-        tableData.value = list.map(item => ({ ...item, _editing: false, _editBid: item.bid, _selected: false, _loading: false, _saving: false, state: (item.state || '').toUpperCase() }))
-        total.value = tableData.value.length
-      }
+      if (version !== fetchGeneration) return false
+      if (res.data.status !== 'success') throw new Error()
+      let list = res.data.data.list || []
+      list = list.filter(item => autoExpressions.includes(item.resolved_expression))
+        // 固定紧密、宽泛、同类、关联顺序，不按曝光、花费等指标排列。
+        .sort((a, b) => autoExpressions.indexOf(a.resolved_expression) - autoExpressions.indexOf(b.resolved_expression))
+        .map(item => ({ ...item, resolved_expression_label: item.resolved_expression_label || expressionMap[item.resolved_expression] || item.resolved_expression }))
+      tableData.value = list.map(item => ({ ...item, _editing: false, _editBid: item.bid, _selected: false, _loading: false, _saving: false, state: (item.state || '').toUpperCase() }))
+      total.value = tableData.value.length
     } else {
       const res = await getCpcKeywords({
         campaign_id: props.campaignId,
@@ -400,22 +402,22 @@ const fetchData = async () => {
         search: filter.search,
         state: filter.state
       })
-      if (version !== fetchGeneration || res.data.status !== 'success') return false
-      if (res.data.status === 'success') {
-        tableData.value = (res.data.data.list || []).map(item => ({
-          ...item,
-          _editing: false,
-          _editBid: item.bid,
-          _selected: false,
-          _loading: false,
-          _saving: false,
-          state: (item.state || '').toUpperCase()
-        }))
-        total.value = res.data.data.total || 0
-      }
+      if (version !== fetchGeneration) return false
+      if (res.data.status !== 'success') throw new Error()
+      tableData.value = (res.data.data.list || []).map(item => ({
+        ...item,
+        _editing: false,
+        _editBid: item.bid,
+        _selected: false,
+        _loading: false,
+        _saving: false,
+        state: (item.state || '').toUpperCase()
+      }))
+      total.value = res.data.data.total || 0
+      page.value = res.data.data.page || page.value
     }
     return true
-  } catch { if (version === fetchGeneration) ElMessage.error('请求失败'); return false }
+  } catch { if (version === fetchGeneration) { tableData.value = []; total.value = 0; ElMessage.error('请求失败') } return false }
   finally { if (version === fetchGeneration) loading.value = false }
 }
 
@@ -426,10 +428,7 @@ watch(() => props.targetingType, () => {
   fetchData()
 })
 
-watch([startDate, endDate], () => {
-  page.value = 1
-  fetchData()
-})
+watch([startDate, endDate], fetchData)
 
 const toggleState = async (row, val) => {
   if (!canManageCpc.value) return
@@ -770,9 +769,6 @@ watch(() => addForm.bidStrategy, async (val) => {
   }
 })
 
-const formatNum = (val) => val != null && Number(val) !== 0 ? Number(val).toFixed(2) : '--'
-const fmtInt = (val) => val != null && Number(val) !== 0 ? Number(val).toLocaleString() : '--'
-const fmtPct = (val) => val != null && Number(val) !== 0 ? Number(val).toFixed(2) + '%' : '--'
 
 watch(() => props.shopId, (val) => { if (val) fetchData() }, { immediate: true })
 useCpcEntityRefresh(fetchData)
