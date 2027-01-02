@@ -11,9 +11,11 @@
 </template>
 
 <script>
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, onBeforeUnmount } from 'vue'
+import { matchedAction } from '@/services/profile/shortcuts'
+import { panel, minimize, show } from '@/components/ai/conversation/assistant'
 import { uiConfig, loadUiConfig } from '@/services/uiConfig.js'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import AssistantHost from '@/components/ai/conversation/AssistantHost.vue'
 import NavBar from '@/components/Navbar.vue'
 import TabBar from '@/components/TabBar.vue'
@@ -36,6 +38,20 @@ export default {
     const showTabBar = computed(() => {
       return !excludedPaths.includes(route.path)
     })
+
+    const router = useRouter()
+    function shortcut(event) {
+      if (!showTabBar.value) return
+      const action = matchedAction(event)
+      if (!action || (action.path && panel.visible && panel.mode !== 'floating')) return
+      event.preventDefault()
+      if (action.id === 'assistant') {
+        if (panel.visible) minimize()
+        else show(panel.mode)
+      } else router.push(action.path)
+    }
+    onMounted(() => window.addEventListener('keydown', shortcut))
+    onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
 
     return {
       uiConfig,

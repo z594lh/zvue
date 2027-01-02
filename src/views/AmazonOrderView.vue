@@ -46,7 +46,7 @@
         <el-button text @click="reset">重置</el-button>
         <el-popover placement="bottom-end" trigger="click" width="160">
           <template #reference><el-button class="columns" :icon="Operation">显示列</el-button></template>
-          <el-checkbox-group v-model="columns" @change="saveColumns">
+          <el-checkbox-group v-model="columns">
             <div v-for="(label,key) in optional" :key="key"><el-checkbox :value="key">{{ label }}</el-checkbox></div>
           </el-checkbox-group>
         </el-popover>
@@ -115,7 +115,7 @@
         </el-table-column>
       </el-table>
       <footer><span>共 {{ total.toLocaleString() }} 笔订单</span>
-        <el-pagination v-model:current-page="page" v-model:page-size="size" :page-sizes="[20,50,100]" :total="total" layout="sizes, prev, pager, next, jumper" @change="load()" />
+        <el-pagination v-model:current-page="page" v-model:page-size="size" :page-sizes="orderSizes" :total="total" layout="sizes, prev, pager, next, jumper" @change="load()" />
       </footer>
     </section>
     <OrderDetail ref="drawer" :can-sync="canSync" :busy="!!working" @refresh="run" />
@@ -132,6 +132,7 @@
   </main>
 </template>
 <script setup>
+import { usePageSize } from '@/services/profile/pageSizes'
 import { useVisitMarks } from '@/composables/workspace/useVisitMarks'
 import { ref, computed, reactive, watch, onMounted, onDeactivated, onBeforeUnmount } from 'vue'
 import { hasPermission } from '@/composables/usePermission'
@@ -153,16 +154,16 @@ function viewOrder(row, section='basic') {
 }
 const route = useRoute(), router = useRouter()
 const empty = () => ({ q:'', buyer_name:'', shops:[], markets:[], fulfillment:'', order_status:'', refunded:false, report:null })
-const form = reactive(empty()), dates = ref([]), page = ref(1), size = ref(20)
+const form = reactive(empty()), dates = ref([]), page = ref(1)
+const { size, sizes:orderSizes, ready:sizeReady } = usePageSize('orderPageSize')
 const refunds = computed(() => form.report && form.refunded)
 const shops = ref([]), rows = ref([]), counts = ref({}), total = ref(0), loading = ref(false), error = ref('')
 const canFinance = ref(false), canSync = ref(false), showFilters = ref(false), drawer = ref()
 const syncOpen = ref(false), target = ref(), historyOpen = ref(false), records = ref([]), historyBusy = ref(false), working = ref('')
 const labels = { qty:'件数', channel:'履约方式', finance:'财务流水', sync:'写入时间' }
+const defaultColumns = () => ['qty','channel','finance']
 const optional = computed(() => Object.fromEntries(Object.entries(labels).filter(([k]) => k!=='finance' || canFinance.value)))
-const columns = ref(['qty','channel','finance'])
-try { const saved = JSON.parse(localStorage.getItem('orders.columns.v1')); if (Array.isArray(saved)) columns.value = saved } catch { /* 保留默认列 */ }
-const saveColumns = () => localStorage.setItem('orders.columns.v1',JSON.stringify(columns.value))
+const columns = ref(defaultColumns())
 const has = key => columns.value.includes(key)
 const shopName = id => shops.value.find(s=>String(s.id)===id)?.name || '不可用店铺'
 const markets = computed(() => [...new Set(shops.value.map(s=>s.market))])
@@ -182,6 +183,7 @@ function closeOverlays() {
 function clearAccess() {
   seq++
   accessVersion++
+  columns.value = defaultColumns()
   closeOverlays()
   rows.value = []
   shops.value = []
@@ -195,7 +197,7 @@ function clearAccess() {
 function accessChanged() {
   clearAccess()
   if (route.name !== 'AmazonOrders') return
-  if (hasPermission('amazon_orders:page')) applyRoute()
+  if (hasPermission('amazon_orders:page')) enterOrders()
   else error.value = '没有订单查看权限'
 }
 onMounted(() => window.addEventListener('erp-auth-change', accessChanged))
@@ -299,6 +301,18 @@ function applyRoute() {
   dates.value=first && last ? [first,last] : []
   search()
 }
-watch(() => route.fullPath, applyRoute, { immediate:true })
+// 直接访问订单时与导航共享一次加载。设置服务慢或不可用时仍可正常查单。
+let initialized = false
+async function enterOrders() {
+  if (route.name !== 'AmazonOrders') return
+  if (!initialized) {
+    const current = accessVersion
+    await sizeReady
+    if (initialized || current !== accessVersion || route.name !== 'AmazonOrders') return
+    initialized = true
+  }
+  applyRoute()
+}
+watch(() => route.fullPath, enterOrders, { immediate:true })
 </script>
 <style scoped src="../components/amazon/orders/orders.css"></style>

@@ -56,7 +56,7 @@
       </table>
       <el-empty v-if="!rows.length" description="暂无可统计的数据" :image-size="70"/>
     </div>
-    <el-pagination v-if="rows.length" class="pages" :current-page="page" :page-size="size" :total="rows.length" :page-sizes="[10,20,50]" layout="total, sizes, prev, pager, next" @size-change="size=$event; page=1; collapse()" @current-change="page=$event; collapse()"/>
+    <el-pagination v-if="rows.length" class="pages" :current-page="page" :page-size="size" :total="rows.length" :page-sizes="sizes" layout="total, sizes, prev, pager, next" @size-change="emit('update:size',$event); page=1; collapse()" @current-change="page=$event; collapse()"/>
   </div>
 </template>
 
@@ -70,7 +70,7 @@ import { apiPath, display, periodLabel } from './metrics'
 import AdvertisingAcos from '@/components/AdvertisingAcos.vue'
 import BusinessCheck from './BusinessCheck.vue'
 import ShopLabel from './ShopLabel.vue'
-const emit=defineEmits(['trend'])
+const emit=defineEmits(['trend','update:size'])
 function trendVisit({ancestors:a,row:r}){
   return visit(['trend',a.start_date,a.end_date,a.shop_id,r.campaign_id ?? a.campaign_id,r.ad_group_id ?? a.ad_group_id,r.asin,r.code],{row:a.start_date})
 }
@@ -79,11 +79,11 @@ function trend(node){
   for(const key of ['campaign_id','ad_group_id','asin'])if(node.row[key])params[key]=node.row[key]
   emit('trend',{label:node.label,params})
 }
-const props=defineProps({rows:Array,metrics:Array,query:Object,ads:Boolean})
+const props=defineProps({rows:Array,metrics:Array,query:Object,ads:Boolean,size:Number,sizes:Array})
 const currencyPrefix=computed(()=>props.query.currency==='USD'?'$':props.query.currency+' ')
 const showCheck=computed(()=>!props.ads && props.query.type==='daily')
 const rateTag=rate=>rate>=0.3?'success':rate>=0.15?'primary':rate>=0.05?'warning':'danger'
-const page=ref(1),size=ref(10),childSize=10
+const page=ref(1),childSize=10
 const branches=reactive(new Map())
 // 新查询重建表格时重置，翻页、折叠和切换页签保留。
 const { latestRow, visit } = provideVisitMarks()
@@ -103,7 +103,7 @@ const visible=computed(()=>{
     if(branch.busy || branch.error || (!branch.items.length && !row.legacy) || branch.total>childSize)
       flat.push({id:id+'/more',control:true,parent:node,branch})
   }
-  props.rows.slice((page.value-1)*size.value,page.value*size.value).forEach(r=>add(r,0,r.start,props.query))
+  props.rows.slice((page.value-1)*props.size,page.value*props.size).forEach(r=>add(r,0,r.start,props.query))
   return flat
 })
 function toggle(node){

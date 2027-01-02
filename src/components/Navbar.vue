@@ -90,6 +90,7 @@
 
     <div class="nav-user">
       <template v-if="isLoggedIn">
+        <AnnouncementHost v-if="accountKey" :key="accountKey" :menus="pageOptions" />
         <div class="user-menu" @click="toggleMenu" ref="menuRef">
           <img v-if="userAvatar" :src="userAvatar" class="user-avatar-img" alt="avatar" />
           <div v-else class="user-avatar">
@@ -99,6 +100,13 @@
           <span class="arrow" :class="{ open: showMenu }">▼</span>
 
           <div v-show="showMenu" class="dropdown-menu">
+            <template v-if="favorites.length">
+              <div class="favorite-title">常用页面</div>
+              <router-link v-for="item in favorites" :key="item.id" :to="item.path" class="menu-item favorite" @click.stop="showMenu=false">
+                <span aria-hidden="true">★</span>{{ item.label }}
+              </router-link>
+              <div class="menu-divider"></div>
+            </template>
             <div class="menu-item" @click="goToProfile">
               <span class="icon">👤</span> 个人中心
             </div>
@@ -122,23 +130,27 @@
 <script>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
+import { favorites, pageOptions, workspaceMenus, syncIdentity, loadPreferences } from '@/services/profile/preferences'
+import AnnouncementHost from './announcements/AnnouncementHost.vue'
 import { useApprovalCount } from '@/services/ai/approvals'
 import { uiConfig } from '@/services/uiConfig.js'
 import { isAuthenticated, getUserProfile, getMenus, logout, setAuthToken, setUserPermissions, clearUserPermissions, setUserMenus, clearUserMenus } from '@/services/api.js'
 
 export default {
   name: 'NavBar',
+  components: { AnnouncementHost },
   setup() {
     const router = useRouter()
     const route = useRoute()
     const isLoggedIn = ref(false)
+    const accountKey = ref('')
     const userNickname = ref('')
     const userAvatar = ref('')
     const showMenu = ref(false)
     const menuRef = ref(null)
     const openGroup = ref(null)
     const mobileMenuOpen = ref(false)
-    const dynamicMenus = ref([]) // 只接收 /api/menus 的原始配置
+    const dynamicMenus = workspaceMenus // 只接收 /api/menus 的原始配置
     const menusLoading = ref(false)
     const menusError = ref(false)
     let menuRevision = 0
@@ -203,10 +215,12 @@ export default {
         try {
           const res = await getUserProfile()
           if (res.data.status === 'success') {
+            accountKey.value = res.data.data.uuid || res.data.data.username
             isLoggedIn.value = true
             userNickname.value = res.data.data.nickname || res.data.data.username
             userAvatar.value = res.data.data.avatar || ''
             setUserPermissions(res.data.data.permissions || [])
+            loadPreferences()
             // 登录成功后拉取菜单
             fetchMenus()
           } else {
@@ -298,6 +312,8 @@ export default {
     }
 
     onMounted(() => {
+      window.addEventListener('erp-auth-change', syncIdentity)
+      loadPreferences()
       checkLoginStatus()
       document.addEventListener('click', handleClickOutside)
       window.addEventListener('login-success', handleLoginSuccess)
@@ -305,6 +321,7 @@ export default {
     })
 
     onUnmounted(() => {
+      window.removeEventListener('erp-auth-change', syncIdentity)
       document.removeEventListener('click', handleClickOutside)
       window.removeEventListener('login-success', handleLoginSuccess)
       window.removeEventListener('refresh-menus', handleRefreshMenus)
@@ -312,12 +329,12 @@ export default {
 
     return {
       uiConfig,
-      visibleNavGroups, approvalCount, hasApproval,
+      visibleNavGroups, dynamicMenus, favorites, pageOptions, approvalCount, hasApproval,
       menusLoading,
       menusError,
       fetchMenus,
       route,
-      isLoggedIn,
+      isLoggedIn, accountKey,
       userNickname,
       userAvatar,
       showMenu,
@@ -707,4 +724,8 @@ export default {
   }
 }
 .approval-count{display:inline-block;margin-left:6px;padding:0 5px;min-width:16px;line-height:16px;font-size:10px;font-weight:600;border-radius:12px;text-align:center;color:white;background:#d94b40}
+.favorite-title{font-size:12px;color:#71829b;padding:6px 16px}
+.dropdown-menu .favorite{color:#203454;text-decoration:none}
+.favorite span{color:#e89b22}
+.dropdown-menu:has(.favorite){min-width:200px;max-height:75vh;overflow:auto}
 </style>

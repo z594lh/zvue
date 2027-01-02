@@ -34,7 +34,7 @@
       <template v-else>
         <BusinessSummary v-if="!ads" :summary="data.summary" :currency="currency"/>
         <AdvertisingSummary v-else :summary="data.summary" :currency="currency"/>
-        <PeriodTable :key="revision" :ads="ads" :query="query" :rows="records" :metrics="ads?advertising:businessColumns" @trend="changeTrend"/>
+        <PeriodTable :key="revision" v-model:size="pageSize" :sizes="pageSizes" :ads="ads" :query="query" :rows="records" :metrics="ads?advertising:businessColumns" @trend="changeTrend"/>
         <PeriodTrend ref="trend" :ads="ads" :metrics="metrics" :rows="customTrend || data.trend">
           <el-tag v-if="customTrend" closable @close="clearTrend">{{trendName}}</el-tag>
         </PeriodTrend>
@@ -66,9 +66,11 @@ import { hasPermission } from '@/composables/usePermission'
 import { business,businessColumns,costItems,advertising,apiPath,display,closedRange } from './metrics'
 import AdvertisingSummary from './AdvertisingSummary.vue'
 import PeriodTrend from './PeriodTrend.vue'
+import { usePageSize } from '@/services/profile/pageSizes'
 import PeriodTable from './PeriodTable.vue'
 import BusinessSummary from './BusinessSummary.vue'
 const props=defineProps({ads:Boolean})
+const {size:pageSize,sizes:pageSizes,ready:sizeReady}=usePageSize(props.ads?'advertisingPageSize':'businessPageSize')
 const metrics=props.ads?advertising:business
 const frequencies={daily:'日报',weekly:'周报',monthly:'月报'}
 const structure=[business[0],['total_cost','总成本'],business[1]]
@@ -106,7 +108,7 @@ async function load(){
   loading.value=true;data.value=null;error.value=''
   const params={type:type.value,start_date:dates.value[0],end_date:dates.value[1],currency:currency.value}
   try{
-    const res=await api.get(apiPath(props.ads),{params,signal})
+    const [res]=await Promise.all([api.get(apiPath(props.ads),{params,signal}),sizeReady])
     if(signal.aborted)return
     data.value=res.data.data
     currency.value=data.value.currency || ''

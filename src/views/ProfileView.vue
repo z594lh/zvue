@@ -1,143 +1,131 @@
 <template>
-  <div class="profile-page">
+  <main class="profile-page">
+    <h1>个人中心</h1>
     <div class="profile-container">
-      <h1 class="page-title">个人中心</h1>
-
-      <!-- 头像卡片 -->
-      <div class="card">
-        <div class="card-title">我的头像</div>
-        <div class="avatar-section">
-          <div class="avatar-wrapper" @click="triggerAvatarUpload">
-            <img v-if="userInfo.avatar" :src="userInfo.avatar" class="avatar-img" alt="头像" />
-            <div v-else class="avatar-default">
-              {{ userInfo.nickname?.charAt(0)?.toUpperCase() || userInfo.username?.charAt(0)?.toUpperCase() || 'U' }}
-            </div>
-            <div class="avatar-overlay">
-              <span class="avatar-overlay-text">更换头像</span>
-            </div>
-          </div>
-          <input
-            ref="avatarInput"
-            type="file"
-            accept="image/*"
-            style="display: none"
-            @change="handleAvatarChange"
-          />
-          <p class="avatar-tip">支持 JPG、PNG 格式，文件不超过 5MB</p>
+      <aside>
+        <div class="identity">
+          <button type="button" class="avatar-wrapper" aria-label="更换头像" @click="triggerAvatarUpload">
+            <img v-if="userInfo.avatar" :src="userInfo.avatar" alt="" />
+            <span v-else>{{ (userInfo.nickname || userInfo.username || 'U').charAt(0).toUpperCase() }}</span>
+            <el-icon><Camera /></el-icon>
+          </button>
+          <div><strong>{{ userInfo.nickname || userInfo.username }}</strong><small>@{{ userInfo.username }}</small></div>
         </div>
-      </div>
-
-      <!-- 头像裁剪弹窗 -->
-      <AvatarCropper
-        v-model="cropperVisible"
-        :image-src="cropperImageSrc"
-        @confirm="handleCropConfirm"
-      />
-
-      <!-- 基本资料卡片 -->
+        <nav aria-label="个人中心">
+          <button v-for="item in sections" :key="item.id" type="button" :class="{active:section===item.id}"
+            :aria-current="section===item.id?'page':undefined" @click="section=item.id">
+            <el-icon><component :is="item.icon" /></el-icon>{{ item.label }}
+          </button>
+        </nav>
+      </aside>
       <div class="card">
-        <div class="card-title">基本资料</div>
-        <form class="form" @submit.prevent="handleUpdateProfile">
-          <div class="form-group">
-            <label>用户名</label>
-            <input :value="userInfo.username" type="text" disabled />
-          </div>
-          <div class="form-group">
-            <label>昵称</label>
-            <input
-              v-model="profileForm.nickname"
-              type="text"
-              placeholder="请输入昵称"
-              maxlength="50"
-            />
-          </div>
-          <div class="form-group">
-            <label>邮箱</label>
-            <input
-              v-model="profileForm.email"
-              type="email"
-              placeholder="请输入邮箱"
-              maxlength="100"
-            />
-          </div>
-          <div class="form-group">
-            <label>手机号</label>
-            <input
-              v-model="profileForm.phone"
-              type="text"
-              placeholder="请输入手机号"
-              maxlength="20"
-            />
-          </div>
-          <div class="form-group">
-            <label>个人简介</label>
-            <textarea
-              v-model="profileForm.bio"
-              rows="3"
-              placeholder="写点什么介绍自己..."
-              maxlength="500"
-            ></textarea>
-          </div>
-          <div class="form-actions">
-            <button type="submit" class="submit-btn" :disabled="profileLoading">
-              {{ profileLoading ? '保存中...' : '保存资料' }}
-            </button>
-          </div>
-        </form>
-      </div>
-
-      <!-- 修改密码卡片 -->
-      <div class="card">
-        <div class="card-title">修改密码</div>
-        <form class="form" @submit.prevent="handleChangePassword">
-          <div class="form-group">
-            <label>当前密码</label>
-            <input
-              v-model="passwordForm.old_password"
-              type="password"
-              placeholder="请输入当前密码"
-              required
-            />
-          </div>
-          <div class="form-group">
-            <label>新密码</label>
-            <input
-              v-model="passwordForm.new_password"
-              type="password"
-              placeholder="至少6个字符"
-              required
-              minlength="6"
-            />
-          </div>
-          <div class="form-group">
-            <label>确认新密码</label>
-            <input
-              v-model="passwordForm.confirm_password"
-              type="password"
-              placeholder="请再次输入新密码"
-              required
-            />
-          </div>
-          <div v-if="passwordError" class="error-message">{{ passwordError }}</div>
-          <div class="form-actions">
-            <button type="submit" class="submit-btn" :disabled="passwordLoading">
-              {{ passwordLoading ? '修改中...' : '修改密码' }}
-            </button>
-          </div>
-        </form>
+        <input ref="avatarInput" hidden type="file" accept="image/*" @change="handleAvatarChange" />
+        <AvatarCropper v-model="cropperVisible" :image-src="cropperImageSrc" @confirm="handleCropConfirm" />
+        <WorkspaceSettings v-if="section==='workspace' || section==='keys'" :shortcut-mode="section==='keys'" />
+        <section v-else-if="section==='profile'">
+          <h2>个人资料</h2>
+          <div class="avatar-tip"><el-button @click="triggerAvatarUpload">更换头像</el-button>支持 JPG、PNG，文件不超过 5 MB</div>
+          <form class="form" @submit.prevent="handleUpdateProfile">
+            <div class="form-group">
+              <label>用户名</label>
+              <input :value="userInfo.username" type="text" disabled />
+            </div>
+            <div class="form-group">
+              <label>昵称</label>
+              <input
+                v-model="profileForm.nickname"
+                type="text"
+                placeholder="请输入昵称"
+                maxlength="50"
+              />
+            </div>
+            <div class="form-group">
+              <label>邮箱</label>
+              <input
+                v-model="profileForm.email"
+                type="email"
+                placeholder="请输入邮箱"
+                maxlength="100"
+              />
+            </div>
+            <div class="form-group">
+              <label>手机号</label>
+              <input
+                v-model="profileForm.phone"
+                type="text"
+                placeholder="请输入手机号"
+                maxlength="20"
+              />
+            </div>
+            <div class="form-group">
+              <label>个人简介</label>
+              <textarea
+                v-model="profileForm.bio"
+                rows="3"
+                placeholder="写点什么介绍自己..."
+                maxlength="500"
+              ></textarea>
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="submit-btn" :disabled="profileLoading">
+                {{ profileLoading ? '保存中...' : '保存资料' }}
+              </button>
+            </div>
+          </form>
+        </section>
+        <section v-else class="password">
+          <h2>修改密码</h2>
+          <form class="form" @submit.prevent="handleChangePassword">
+            <div class="form-group">
+              <label>当前密码</label>
+              <input
+                v-model="passwordForm.old_password"
+                type="password" autocomplete="current-password"
+                placeholder="请输入当前密码"
+                required
+              />
+            </div>
+            <div class="form-group">
+              <label>新密码</label>
+              <input
+                v-model="passwordForm.new_password"
+                type="password" autocomplete="new-password"
+                placeholder="至少6个字符"
+                required
+                minlength="6"
+              />
+            </div>
+            <div class="form-group">
+              <label>确认新密码</label>
+              <input
+                v-model="passwordForm.confirm_password"
+                type="password" autocomplete="new-password"
+                placeholder="请再次输入新密码"
+                required
+              />
+            </div>
+            <div v-if="passwordError" class="error-message">{{ passwordError }}</div>
+            <div class="form-actions">
+              <button type="submit" class="submit-btn" :disabled="passwordLoading">
+                {{ passwordLoading ? '修改中...' : '修改密码' }}
+              </button>
+            </div>
+          </form>
+        </section>
       </div>
     </div>
-  </div>
+  </main>
 </template>
-
 <script>
-import { ref, reactive, onMounted, getCurrentInstance } from 'vue'
+import { ref, reactive, onMounted, onDeactivated, watch, getCurrentInstance } from 'vue'
 import { getUserProfile, updateUserProfile, changePassword, uploadAvatar } from '@/services/api.js'
+import { Camera, Setting, Connection, User, Lock } from '@element-plus/icons-vue'
+import WorkspaceSettings from '@/components/profile/WorkspaceSettings.vue'
 import AvatarCropper from '@/components/AvatarCropper.vue'
 
 export default {
   name: 'ProfileView',
-  components: { AvatarCropper },
+  components: { AvatarCropper, Camera, WorkspaceSettings },
   setup() {
     const { proxy } = getCurrentInstance()
     const avatarInput = ref(null)
@@ -167,6 +155,14 @@ export default {
     const profileLoading = ref(false)
     const passwordLoading = ref(false)
     const passwordError = ref('')
+
+    const section = ref('workspace')
+    const clearPassword = () => {
+      Object.assign(passwordForm, { old_password:'', new_password:'', confirm_password:'' })
+      passwordError.value = ''
+    }
+    watch(section, clearPassword)
+    onDeactivated(clearPassword)
 
     // 头像裁剪
     const cropperVisible = ref(false)
@@ -323,6 +319,13 @@ export default {
     })
 
     return {
+      section,
+      sections: [
+        {id:'workspace',label:'工作偏好',icon:Setting},
+        {id:'keys',label:'快捷键',icon:Connection},
+        {id:'profile',label:'个人资料',icon:User},
+        {id:'security',label:'账号安全',icon:Lock}
+      ],
       avatarInput,
       userInfo,
       profileForm,
@@ -341,216 +344,44 @@ export default {
   }
 }
 </script>
-
 <style scoped>
-.profile-page {
-  min-height: calc(100vh - 60px);
-  background: #f5f7fa;
-  padding: 24px;
-}
-
-.profile-container {
-  max-width: 640px;
-  margin: 0 auto;
-}
-
-.page-title {
-  font-size: 24px;
-  font-weight: 600;
-  color: #333;
-  margin: 0 0 20px 0;
-}
-
-.card {
-  background: #fff;
-  border-radius: 12px;
-  padding: 24px;
-  margin-bottom: 16px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
-}
-
-.card-title {
-  font-size: 16px;
-  font-weight: 600;
-  color: #333;
-  margin-bottom: 20px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid #f0f0f0;
-}
-
-/* 头像区域 */
-.avatar-section {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-}
-
-.avatar-wrapper {
-  position: relative;
-  width: 120px;
-  height: 120px;
-  border-radius: 50%;
-  cursor: pointer;
-  overflow: hidden;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-}
-
-.avatar-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.avatar-default {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 48px;
-  font-weight: bold;
-  color: #fff;
-}
-
-.avatar-overlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.45);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 0;
-  transition: opacity 0.3s;
-}
-
-.avatar-wrapper:hover .avatar-overlay {
-  opacity: 1;
-}
-
-.avatar-overlay-text {
-  color: #fff;
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.avatar-tip {
-  font-size: 12px;
-  color: #999;
-  margin: 0;
-}
-
-/* 表单 */
-.form {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.form-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.form-group label {
-  font-size: 14px;
-  font-weight: 500;
-  color: #333;
-}
-
-.form-group input {
-  padding: 10px 14px;
-  border: 1px solid #ddd;
-  border-radius: 8px;
-  font-size: 14px;
-  transition: border-color 0.3s, box-shadow 0.3s;
-  background: #fff;
-}
-
-.form-group input:focus {
-  outline: none;
-  border-color: #667eea;
-  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
-}
-
-.form-group input::placeholder {
-  color: #aaa;
-}
-
-.form-group input:disabled {
-  background: #f5f5f5;
-  color: #999;
-  cursor: not-allowed;
-}
-
-.form-group textarea {
-  padding: 10px 14px;
-  border: 1px solid #ddd;
-  border-radius: 8px;
-  font-size: 14px;
-  transition: border-color 0.3s, box-shadow 0.3s;
-  background: #fff;
-  resize: vertical;
-  font-family: inherit;
-}
-
-.form-group textarea:focus {
-  outline: none;
-  border-color: #667eea;
-  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
-}
-
-.form-group textarea::placeholder {
-  color: #aaa;
-}
-
-.form-actions {
-  margin-top: 4px;
-}
-
-.submit-btn {
-  padding: 12px 28px;
-  border: none;
-  border-radius: 8px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: #fff;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: transform 0.2s, box-shadow 0.2s;
-}
-
-.submit-btn:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 20px rgba(102, 126, 234, 0.4);
-}
-
-.submit-btn:disabled {
-  opacity: 0.7;
-  cursor: not-allowed;
-}
-
-.error-message {
-  color: #e74c3c;
-  font-size: 13px;
-  text-align: center;
-  padding: 8px;
-  background: #fdf2f2;
-  border-radius: 6px;
-}
-
-/* 响应式 */
-@media (max-width: 640px) {
-  .profile-page {
-    padding: 16px;
-  }
-
-  .card {
-    padding: 20px;
-  }
+.profile-page{max-width:1190px;margin:0 auto;color:#193254;padding:28px clamp(14px,3vw,42px) 48px}
+h1{font-size:24px;letter-spacing:.5px;margin:0 0 21px}
+.profile-container{display:grid;grid-template-columns:255px minmax(0,1fr);gap:22px;align-items:start}
+aside,.card{background:white;border-radius:17px;border:1px solid #e1e8f4;box-shadow:0 5px 20px #172a5305;min-width:0}
+aside{padding:14px}
+.identity,.avatar-tip,nav button{display:flex;align-items:center;gap:12px}
+.identity{padding:10px 6px 23px;border-bottom:1px solid #edf0f7;margin-bottom:13px;overflow-wrap:anywhere}
+.identity strong{font-size:16px}
+small{display:block;font-size:12px;color:#7889a3;margin-top:5px}
+button{cursor:pointer;border:0;font:inherit}
+.avatar-wrapper{position:relative;flex:none;width:54px;height:54px;border-radius:50%;background:#e5edff;color:#315ad4;font-size:21px;font-weight:600}
+.avatar-wrapper img{display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.avatar-wrapper i{position:absolute;right:-2px;bottom:-2px;border-radius:50%;width:23px;height:23px;border:2px solid white;color:white;font-size:13px;background:#4369de}
+nav{display:grid;gap:5px}
+nav button{background:transparent;padding:14px 17px;color:#4e627e;font-size:14px;border-radius:10px}
+nav button:hover{background:#f7f9fd}
+nav button.active{background:#edf3ff;color:#2956de;font-weight:600}
+nav i{font-size:18px}
+.card{padding:28px 32px}
+h2{font-size:20px;margin:0 0 20px}
+.avatar-tip{font-size:13px;color:#687c98;margin-bottom:22px;flex-wrap:wrap}
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.form-group{display:grid;gap:7px;font-size:14px;min-width:0}
+.form-group:has(textarea),.form-actions{grid-column:1/-1}
+.password .form{max-width:460px;grid-template-columns:100%}
+input,textarea{background:white;width:100%;border:1px solid #dbe3f0;border-radius:8px;padding:11px 13px;font:inherit;color:#22385c;resize:vertical}
+input:focus,textarea:focus{outline:2px solid #416cef44;border-color:#496fe3}
+input:disabled{background:#f6f8fc;color:#8796ad}
+.submit-btn{padding:10px 20px;font-size:14px;border-radius:8px;background:#345fe4;color:white}
+.submit-btn:disabled{opacity:.6;cursor:wait}
+.error-message{color:#bb3434;font-size:13px}
+@media(max-width:820px){
+ .profile-container{grid-template-columns:minmax(0,1fr);gap:14px}
+ .card{padding:20px 16px}
+ nav{grid-template-columns:repeat(4,1fr)}
+ nav button{flex-direction:column;gap:5px;padding:9px 0;font-size:13px}
+ .identity{padding:0 5px 12px}
+ .form{grid-template-columns:100%}
 }
 </style>

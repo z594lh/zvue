@@ -84,7 +84,7 @@
       </el-table>
       <footer>
         <span>共 {{data.total || 0}} 个 SKU</span>
-        <el-pagination v-model:current-page="q.page" v-model:page-size="q.page_size" :page-sizes="[10,20,50,100]" :total="data.total||0" layout="sizes, prev, pager, next, jumper" @change="load"/>
+        <el-pagination v-model:current-page="q.page" v-model:page-size="q.page_size" :page-sizes="pageSizes" :total="data.total||0" layout="sizes, prev, pager, next, jumper" @change="load"/>
       </footer>
     </div>
     <InventoryDetail v-if="detail" :shop="detail.shop_id" :row="detail" :zone="detail.zone" :inbound="access.inbound" financial :initial="q.view==='age'?'age':'stock'" @close="detail=null"/>
@@ -95,6 +95,7 @@
 import {computed,reactive,ref,watch,onMounted,onBeforeUnmount,onDeactivated,defineAsyncComponent} from 'vue'
 import {Search,Refresh,Operation} from '@element-plus/icons-vue'
 import {ElMessage} from 'element-plus'
+import {usePageSize} from '@/services/profile/pageSizes'
 import {useVisitMarks} from '@/composables/workspace/useVisitMarks'
 import ShopLabel from '@/components/reports/ShopLabel.vue'
 import {marketLabel} from '@/services/amazon/marketplaces'
@@ -117,7 +118,8 @@ let optionsVersion=0
 const access=reactive({})
 const detail=ref(null),policy=ref(null),table=ref(null)
 const word=ref(''),loading=ref(false),generating=ref(false),error=ref(''),data=ref({})
-const q=reactive({view:'turnover',status:'all',keyword:'',filter:'',page:1,page_size:20,sort:'',direction:''})
+const {size:pageSize,sizes:pageSizes,ready:sizeReady}=usePageSize('turnoverPageSize')
+const q=reactive({view:'turnover',status:'all',keyword:'',filter:'',page:1,page_size:pageSize,sort:'',direction:''})
 const columns=ref(defaults.turnover.slice())
 const views=computed(()=>access.inventory?reportViews:{turnover:reportViews.turnover})
 const counts=computed(()=>data.value.counts||{})
@@ -137,6 +139,8 @@ async function load(){
   const id=++sequence
   loading.value=true;error.value=''
   try{
+    await sizeReady
+    if(id!==sequence)return
     const result=await analysis({...q,shop_id:shopId.value||undefined})
     if(id!==sequence)return
     if(!result.list.length&&result.total&&q.page>1)return first()

@@ -43,10 +43,11 @@
               v-for="w in allWindows"
               :key="w"
               class="window-chip"
-              :class="{ active: selectedWindows.includes(w) }"
+              :aria-pressed="displayWindows.includes(w)"
+              :class="{ active: displayWindows.includes(w) }"
               @click="toggleWindow(w)"
             >
-              {{ windowLabels[w] }}
+              {{ skuWindowLabel(w) }}
             </button>
           </div>
         </div>
@@ -199,7 +200,7 @@
 
           <!-- 销量分析卡片列：每个窗口一列，合并表头 -->
           <el-table-column label="销量" align="center">
-            <el-table-column v-for="w in displayWindows" :key="'sales_' + w" :prop="'sales_' + w" :label="windowLabels[w]" align="center" width="140" sortable="custom">
+            <el-table-column v-for="w in displayWindows" :key="'sales_' + w" :prop="'sales_' + w" :label="skuWindowLabel(w)" align="center" width="140" sortable="custom">
               <template #default="scope">
                 <div class="mini-card compact">
                   <div class="mini-card-row">
@@ -225,7 +226,7 @@
 
           <!-- 销售额 -->
           <el-table-column label="销售额" align="center">
-            <el-table-column v-for="w in displayWindows" :key="'revenue_' + w" :prop="'total_revenue_' + w" :label="windowLabels[w]" align="center" width="140" sortable="custom">
+            <el-table-column v-for="w in displayWindows" :key="'revenue_' + w" :prop="'total_revenue_' + w" :label="skuWindowLabel(w)" align="center" width="140" sortable="custom">
               <template #default="scope">
                 <div class="mini-card compact">
                   <div class="mini-card-row">
@@ -251,7 +252,7 @@
 
           <!-- 广告/利润：合并列，每个窗口一列 -->
           <el-table-column label="广告/利润" align="center">
-            <el-table-column v-for="w in displayWindows" :key="'ad_profit_' + w" :prop="'profit_' + w" :label="windowLabels[w]" align="center" width="150" sortable="custom">
+            <el-table-column v-for="w in displayWindows" :key="'ad_profit_' + w" :prop="'profit_' + w" :label="skuWindowLabel(w)" align="center" width="150" sortable="custom">
               <template #default="scope">
                 <div class="mini-card compact">
                   <div class="mini-card-row">
@@ -286,7 +287,7 @@
           v-model:current-page="page"
           v-model:page-size="pageSize"
           :total="total"
-          :page-sizes="[10, 20, 50, 100]"
+          :page-sizes="pageSizes"
           layout="total, sizes, prev, pager, next, jumper"
           class="pagination"
         />
@@ -301,6 +302,8 @@
 <script>
 import { useVisitMarks } from '@/composables/workspace/useVisitMarks'
 import { ref, reactive, computed, onBeforeUnmount, watch } from 'vue'
+import { usePageSize } from '@/services/profile/pageSizes'
+import { preferences, skuWindows as allWindows, skuWindowLabel } from '@/services/profile/preferences'
 import { useReportTab } from '@/components/reports/useReportTab'
 import { ElMessage } from 'element-plus'
 import ShopLabel from '@/components/reports/ShopLabel.vue'
@@ -331,7 +334,7 @@ export default {
     const sortBy = ref('sales_30d')
     const sortDir = ref('desc')
     const page = ref(1)
-    const pageSize = ref(20)
+    const { size:pageSize, sizes:pageSizes, ready:sizeReady } = usePageSize('skuSalesPageSize')
     const total = ref(0)
     const list = ref([])
     const loading = ref(false)
@@ -345,23 +348,16 @@ export default {
       '回收贡献为历史估算；未计未来仓储和弃置费，不直接代表值得补货或应立即弃置。'].filter(Boolean).join('\n')
     const openDecision = row => { if (!loading.value) decisionDetails.value?.open(row,shopList.value) }
 
-    const allWindows = ['1d', '3d', '7d', '14d', '30d']
-    const selectedWindows = ref(['1d', '7d', '30d'])
-    const displayWindows = computed(() => allWindows.filter(w => selectedWindows.value.includes(w)))
-    const windowLabels = { '1d': '1天', '3d': '3天', '7d': '7天', '14d': '14天', '30d': '30天' }
-
-    const windows = allWindows
-
-    const toggleWindow = (w) => {
-      const idx = selectedWindows.value.indexOf(w)
-      if (idx > -1) {
-        if (selectedWindows.value.length > 1) {
-          selectedWindows.value.splice(idx, 1)
-        }
-      } else {
-        selectedWindows.value.push(w)
-        selectedWindows.value.sort((a, b) => allWindows.indexOf(a) - allWindows.indexOf(b))
-      }
+    // 偏好加载与报表查询并行。手动调整仅在当前页签生效，不被迟到的偏好覆盖。
+    const temporaryWindows = ref(null)
+    const displayWindows = computed(() => {
+      const selected = temporaryWindows.value ?? preferences.value.skuWindows
+      return allWindows.filter(w => selected.includes(w))
+    })
+    const toggleWindow = w => {
+      const selected = displayWindows.value
+      if (selected.includes(w) && selected.length === 1) return
+      temporaryWindows.value = selected.includes(w) ? selected.filter(item => item !== w) : [...selected,w]
     }
 
     const summary = reactive({
@@ -433,6 +429,8 @@ export default {
       decisionDetails.value?.close()
       loading.value = true
       try {
+        await sizeReady
+        if (version !== requestVersion) return
         const params = {
           keyword: keyword.value,
           sku: sku.value,
@@ -487,7 +485,7 @@ export default {
       selectedShop.value = []
       keyword.value = ''
       sku.value = ''
-      selectedWindows.value = ['1d', '7d', '30d']
+      temporaryWindows.value = null
       sortBy.value = 'sales_30d'
       sortDir.value = 'desc'
       handleSearch()
@@ -507,8 +505,8 @@ export default {
     return {
       visit: useVisitMarks().visit, marketLabel, skipped, selectedShop, shopList,
       keyword, sku, sortBy, sortDir,
-      page, pageSize, total, list, loading,
-      allWindows, selectedWindows, displayWindows, windows, windowLabels, toggleWindow,
+      page, pageSize, pageSizes, total, list, loading,
+      allWindows, displayWindows, skuWindowLabel, toggleWindow,
       summary,
       formatNumber, formatPercent, getProfitRateTagType, getAcosClass, getAdRatio,
       headerCellStyle,

@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <button v-if="allowed && !panel.visible" class="assistant-launcher" :class="{busy:panel.busy}" :style="position" aria-label="打开 AI 助手" title="AI 助手 · Alt + A" @pointerdown="startDrag" @pointermove="drag" @pointerup="endDrag" @click="launch">
+    <button v-if="allowed && !panel.visible" class="assistant-launcher" :class="{busy:panel.busy}" :style="position" aria-label="打开 AI 助手" :title="preferences.shortcuts.assistant ? 'AI 助手 · '+keyLabel(preferences.shortcuts.assistant) : 'AI 助手'" @pointerdown="startDrag" @pointermove="drag" @pointerup="endDrag" @click="launch">
       <svg width="30" height="30" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 16C5 8 11 5 17 5s11 4 11 11-6 11-12 11c-2 0-4-.5-5-1l-6 2 1.5-6A11 11 0 0 1 5 16Z" stroke="currentColor" stroke-width="2"/><path fill="currentColor" d="M16 9c.9 5.2 2 6.2 7 7-5 .8-6.1 2-7 7-.8-5-2-6.2-7-7 5-.8 6.2-1.8 7-7Z"/></svg>
       <b v-if="panel.unread || panel.failed">{{ panel.unread || '!' }}</b>
     </button>
@@ -11,7 +11,9 @@
 import {ref,watch,defineAsyncComponent,onMounted,onBeforeUnmount} from 'vue'
 import {useRoute} from 'vue-router'
 import {getUserPermissions} from '@/services/api'
-import {panel,show,minimize,reset} from './assistant'
+import {preferences} from '@/services/profile/preferences'
+import {keyLabel} from '@/services/profile/shortcuts'
+import {panel,show,reset} from './assistant'
 const AiConversation=defineAsyncComponent(()=>import('./AiConversation.vue'))
 const route=useRoute()
 const allowed=ref(false),position=ref({})
@@ -31,13 +33,6 @@ function drag(e){
 }
 function endDrag(){dragStart=null}
 function launch(e){if(!moved || !e.detail)show(panel.mode)}
-function shortcut(e){
-  if(allowed.value && e.altKey && e.code==='KeyA' && !e.repeat){
-    e.preventDefault()
-    if(panel.visible)minimize()
-    else show(panel.mode)
-  }
-}
 function check(){
   const next=localStorage.getItem('auth_token')
   if(next!==token){reset();token=next}
@@ -51,12 +46,10 @@ watch(()=>route.path,path=>{
 },{immediate:true})
 onMounted(()=>{
   window.addEventListener('storage',storage)
-  window.addEventListener('keydown',shortcut)
   window.addEventListener('erp-auth-change',check)
 })
 onBeforeUnmount(()=>{
   window.removeEventListener('storage',storage)
-  window.removeEventListener('keydown',shortcut)
   window.removeEventListener('erp-auth-change',check)
   reset()
 })
