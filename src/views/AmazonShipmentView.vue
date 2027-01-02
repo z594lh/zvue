@@ -501,6 +501,7 @@
     >
       <ShopSiteTags v-if="invoiceExportShipment" :row="invoiceExportShipment" style="margin-bottom:14px"/>
       <el-form label-width="80px">
+        <CustomsChoice v-if="invoiceDialogVisible" v-model="customsChoice" :shop="invoiceExportShipment?.shop_id"/>
         <el-form-item label="货代" required>
           <el-select
             v-model="invoiceExportProviderId"
@@ -551,9 +552,11 @@ import {
 } from '@/services/api.js'
 import { useShopCache } from '@/composables/useShopCache'
 
+import CustomsChoice from '@/components/shops/CustomsChoice.vue'
 export default {
   name: 'AmazonShipmentView',
   components: {
+    CustomsChoice,
     InboundPlanDrawer, ShopSiteTags, ShopSyncButton,
     Search,
     Refresh,
@@ -1000,6 +1003,7 @@ export default {
 
     // 导出发票
     const invoiceExportShipment = ref(null)
+    const customsChoice=ref(null)
     const invoiceExportProviderId = ref(null)
     const invoiceDialogVisible = ref(false)
     const invoiceExportLoading = ref(false)
@@ -1010,6 +1014,7 @@ export default {
         return
       }
       invoiceExportShipment.value = shipment
+      customsChoice.value=null
       invoiceExportProviderId.value = null
       invoiceDialogVisible.value = true
     }
@@ -1024,7 +1029,7 @@ export default {
       invoiceDialogVisible.value = false
       invoiceExportLoading.value = true
       try {
-        const response = await exportAmazonShipmentInvoice(shipment.shipment_confirmation_id, shipment.shop_id, invoiceExportProviderId.value)
+        const response = await exportAmazonShipmentInvoice(shipment.shipment_confirmation_id, shipment.shop_id, invoiceExportProviderId.value, customsChoice.value)
         const blob = new Blob([response.data], {
           type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
         })
@@ -1195,7 +1200,7 @@ export default {
       printShipmentLabels,
       exportInvoice,
       invoiceDialogVisible,
-      invoiceExportProviderId,
+      invoiceExportProviderId,customsChoice,
       invoiceExportLoading,
       confirmExportInvoice,
       formatDate,

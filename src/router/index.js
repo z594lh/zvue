@@ -20,7 +20,6 @@ import AmazonListingView from '../views/AmazonListingView.vue'
 import SupplierView from '../views/SupplierView.vue'
 import PurchaseOrderView from '../views/PurchaseOrderView.vue'
 import ProductView from '../views/ProductView.vue'
-import CategoryView from '../views/CategoryView.vue'
 import LogisticsProviderView from '../views/LogisticsProviderView.vue'
 import LogisticsWaybillView from '../views/LogisticsWaybillView.vue'
 import ShopView from '../views/ShopView.vue'
@@ -190,13 +189,7 @@ const routes = [
     path: '/products',
     name: 'Products',
     component: ProductView,
-    meta: { title: '产品维护', componentName: 'ProductView' }
-  },
-  {
-    path: '/categories',
-    name: 'Categories',
-    component: CategoryView,
-    meta: { title: '类目维护', componentName: 'CategoryView' }
+    meta: { title: '产品档案', componentName: 'ProductView' }
   },
   {
     path: '/logistics-providers',

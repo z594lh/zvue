@@ -88,7 +88,7 @@ export function useListingWorkspace() {
     syncing.value = ''
     job.value = null
     if (current.status === 'finished' && p.synced_count != null) {
-      if (p.product_failures) ElMessage.warning('Listing 已入库，有 ' + p.product_failures + ' 个新商品未同步到产品库，请核对')
+      if (p.product_failures) ElMessage.warning('Listing 已入库，有 ' + p.product_failures + ' 个商品未同步到产品库，请核对')
       else ElMessage.success('已同步 ' + p.synced_count + ' 条，新增 ' + p.new_listings + ' 条，移除 ' + p.deleted_listings + ' 条')
       if (shop.value === 'all' || Number(shop.value) === current.shop_id) load()
     } else ElMessage.warning(current.status === 'unknown'
@@ -118,8 +118,8 @@ export function useListingWorkspace() {
     if (!row || product) {
       try {
         await ElMessageBox.confirm(product
-          ? '将「' + row.shop_name + '」的 ' + row.sku + (row.kind === 'parent' ? ' 的所有有效子体' : '') + ' 同步到本地产品，保留已有申报资料。新产品可能调用 AI。'
-          : '从亚马逊重新读取「' + target.shop_name + ' · ' + marketLabel(target.marketplace_id) + '」的全部刊登。新商品可能调用 AI 生成申报资料。',
+          ? '将「' + row.shop_name + '」的 ' + row.sku + (row.kind === 'parent' ? ' 的所有有效子体' : '') + ' 同步到本地产品，保留已有内容，仅调用 AI 补齐空缺的名称和申报资料，可能产生费用。'
+          : '从亚马逊重新读取「' + target.shop_name + ' · ' + marketLabel(target.marketplace_id) + '」的全部刊登。新旧商品均可能调用 AI 补齐缺失资料，已有内容保留，可能产生费用。',
         product ? '同步到产品库' : '同步全店 Listing', { confirmButtonText: '确认同步', cancelButtonText: '取消' })
       } catch { return }
     }

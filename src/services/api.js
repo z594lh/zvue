@@ -421,10 +421,6 @@ export const getProductOptions = () => {
   return api.get('/options/products');
 };
 
-export const getCategoryOptions = () => {
-  return api.get('/options/products/categories');
-};
-
 export const getLogisticsProviderOptions = () => {
   return api.get('/options/logistics-providers');
 };
@@ -533,8 +529,8 @@ export const getAmazonShipmentLabels = (shipment_id, shop_id, page_type = 'Packa
  * @param {string} shipment_id 货件ID
  * @param {number} shop_id 店铺ID（必填）
  */
-export const exportAmazonShipmentInvoice = (shipment_id, shop_id, logistics_provider_id = null) => {
-  const params = { shop_id };
+export const exportAmazonShipmentInvoice = (shipment_id, shop_id, logistics_provider_id = null, customs_choice = null) => {
+  const params = { shop_id, customs_choice };
   if (logistics_provider_id) {
     params.provider_id = logistics_provider_id;
   }
@@ -890,52 +886,18 @@ export const updateProduct = (id, data) => {
  * 删除产品
  * @param {number} id 产品ID
  */
-export const deleteProduct = (id) => {
-  return api.delete(`/products/${id}`);
-};
-
-// ==================== 类目管理相关接口 ====================
-
-/**
- * 获取类目列表（分页、搜索）
- * @param {Object} params {keyword, page, page_size}
- */
-export const getCategories = (params = {}) => {
-  return api.get('/products/categories', { params });
-};
-
-/**
- * 获取类目详情
- * @param {number} id 类目ID
- */
-export const getCategory = (id) => {
-  return api.get(`/products/categories/${id}`);
-};
-
-/**
- * 创建类目
- * @param {Object} data {category, category_cn, commission_rate}
- */
-export const createCategory = (data) => {
-  return api.post('/products/categories', data);
-};
-
-/**
- * 更新类目
- * @param {number} id 类目ID
- * @param {Object} data 类目数据
- */
-export const updateCategory = (id, data) => {
-  return api.put(`/products/categories/${id}`, data);
-};
-
-/**
- * 删除类目
- * @param {number} id 类目ID
- */
-export const deleteCategory = (id) => {
-  return api.delete(`/products/categories/${id}`);
-};
+export const getShopCustoms = shop => api.get('/shops/'+shop+'/customs')
+export const getCustomsOptions = shop => api.get('/shops/'+shop+'/customs-options')
+export const saveShopCustoms = (shop,row) => row.id
+  ? api.put('/shops/'+shop+'/customs/'+row.id,row)
+  : api.post('/shops/'+shop+'/customs',row)
+export const getProductArchive = id => api.get('/products/' + id);
+export const getProductHistory = (id, page) => api.get('/products/' + id + '/history', { params: { page } });
+export const previewProductFields = (id, body) => api.post('/products/' + id + '/ai-preview', body, { timeout: 150000 });
+export const setProductBinding = (id, body) => api.post('/products/' + id + '/bindings', body);
+export const archiveProduct = ({id, revision, status}) => status
+  ? api.delete('/products/' + id, { params: { revision } })
+  : api.post('/products/' + id + '/restore', null, { params: { revision } });
 
 /**
  * 创建产品（支持文件上传）

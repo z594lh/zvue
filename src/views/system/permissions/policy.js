@@ -6,7 +6,7 @@ const modules = {
   amazon_orders: '亚马逊订单', amazon_shipments: '亚马逊仓库', daily_reports: '运营日报',
   expenses: '支出记账', fba_tools: 'FBA 工具', logistics_providers: '货代管理',
   logistics_waybills: '物流运单', performance: '人员绩效', pricing: '售价计算',
-  products: '产品维护', products_categories: '产品类目', product_board: '备货看板',
+  products: '产品档案', product_board: '备货看板',
   purchase_orders: '采购管理', reports: '数据报表', shops: '店铺管理',
   suppliers: '供应商管理', system: '系统管理', tasks: '计划任务', tools: '工具'
 }

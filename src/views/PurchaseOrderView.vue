@@ -106,7 +106,7 @@
           <template #default="scope">
             <div class="sku-items" v-if="scope.row.items && scope.row.items.length > 0">
               <div v-for="(item, idx) in scope.row.items" :key="idx" class="sku-item">
-                <span class="sku-code">{{ item.seller_sku }}</span>
+                <span class="sku-code">{{ item.shop_name }} · {{ item.seller_sku }}</span>
                 <span v-if="item.product_name" class="sku-name"> - {{ item.product_name }}</span>
                 <span class="sku-qty"> x{{ item.quantity }}</span>
               </div>
@@ -254,17 +254,20 @@
             <el-table-column label="卖家SKU" min-width="240">
               <template #default="scope">
                 <el-select
-                  v-model="scope.row.seller_sku"
+                  v-model="scope.row.binding_id"
                   size="small"
                   filterable
                   placeholder="选择产品"
                   style="width: 100%"
                 >
+                  <el-option v-if="scope.row.archivedBinding" disabled
+                    :value="scope.row.archivedBinding"
+                    :label="scope.row.archivedLabel"/>
                   <el-option
                     v-for="p in productOptions"
-                    :key="p.seller_sku"
-                    :label="`${p.seller_sku}${p.product_name ? ' - ' + p.product_name : ''}`"
-                    :value="p.seller_sku"
+                    :key="p.binding_id"
+                    :label="`${p.shop_name} · ${p.seller_sku}${p.product_name ? ' - ' + p.product_name : ''}`"
+                    :value="p.binding_id"
                   />
                 </el-select>
               </template>
@@ -385,7 +388,7 @@ export default {
     })
 
     const createEmptyItem = () => ({
-      seller_sku: '',
+      binding_id: null,
       quantity: 1,
       unit_price: 0,
       total_price: 0,
@@ -538,6 +541,9 @@ export default {
         if (response.data.status === 'success') {
           const detail = response.data.data || {}
           formData.items = (detail.items || []).map(item => ({
+            binding_id: item.binding_id,
+            archivedBinding: item.product_status===0 ? item.binding_id : null,
+            archivedLabel: (item.shop_name || '')+' · '+item.seller_sku+'（已归档）',
             seller_sku: item.seller_sku || '',
             quantity: item.quantity || 1,
             unit_price: item.unit_price || 0,
@@ -585,7 +591,7 @@ export default {
       // 校验明细必填字段
       for (let i = 0; i < formData.items.length; i++) {
         const item = formData.items[i]
-        if (!item.seller_sku) {
+        if (!item.binding_id) {
           ElMessage.warning(`第 ${i + 1} 行请选择产品`)
           return
         }
@@ -608,7 +614,8 @@ export default {
           status: formData.status,
           remark: formData.remark,
           items: formData.items.map(item => ({
-            seller_sku: item.seller_sku,
+            binding_id: item.binding_id,
+            seller_sku: productOptions.value.find(p => p.binding_id === item.binding_id)?.seller_sku || item.seller_sku,
             quantity: item.quantity,
             unit_price: item.unit_price,
             remark: item.remark

@@ -91,6 +91,7 @@
         <el-pagination v-if="filtered.length > 20" v-model:current-page="page" small background layout="prev,pager,next" :total="filtered.length" :page-size="20" />
       </footer>
     </section>
+    <ShopCustoms v-if="taxShop" :shop="taxShop" @close="taxShop=null"/>
     <ShopAccess v-if="panel" v-bind="panel" :setup="setup" @close="panel = null" @changed="changed" />
   </main>
 </template>
@@ -117,6 +118,8 @@ const steps = [
 ]
 const can = action => hasPermission('shops:' + action) && (!['create', 'set_default', 'credentials'].includes(action) || setup.value?.admin)
 const { notifyShopChanged } = useShopCache()
+import ShopCustoms from '@/components/shops/ShopCustoms.vue'
+const taxShop=ref(null)
 const panel = ref(null)
 const shops = ref([])
 const setup = ref(null)
@@ -178,6 +181,7 @@ async function copy (id) {
 }
 function options (row) {
   const items = []
+  if (can('customs')) items.push({ key:'tax',text:'税务与清关资料' })
   if (can('edit')) items.push({ key: 'edit', text: '编辑店铺' })
   if (row.status && !row.is_default) {
     if (can('set_default')) items.push({ key: 'default', text: '设为默认' })
@@ -186,6 +190,7 @@ function options (row) {
   return items
 }
 async function change (row, key) {
+  if (key === 'tax') { taxShop.value=row; return }
   if (key === 'edit') return open(row)
   const tasks = {
     enable: ['重新启用', '将检查已保存的卖家授权，成功后恢复同步。', () => updateShop(row.id, { status: 1 })],

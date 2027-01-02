@@ -68,6 +68,7 @@
                 />
               </el-select>
             </el-form-item>
+            <CustomsChoice v-model="taskForm.customs_choice" :shop="taskForm.shop_id"/>
           </div>
 
           <div class="task-form-submit">
@@ -273,9 +274,11 @@ import {
   getLogisticsProviderOptions
 } from '@/services/api.js'
 
+import CustomsChoice from '@/components/shops/CustomsChoice.vue'
 export default {
   name: 'InvoiceExportView',
   components: {
+    CustomsChoice,
     Document
   },
   setup() {
@@ -295,6 +298,7 @@ export default {
     const taskForm = reactive({
       shop_id: null,
       inbound_plan_id: '',
+      customs_choice:null,
       logistics_provider_id: null
     })
 
@@ -451,6 +455,7 @@ export default {
           const data = {
             shop_id: String(taskForm.shop_id),
             inbound_plan_id: taskForm.inbound_plan_id.trim(),
+            customs_choice:taskForm.customs_choice,
             provider_id: taskForm.logistics_provider_id
           }
 

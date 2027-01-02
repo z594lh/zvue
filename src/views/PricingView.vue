@@ -13,7 +13,7 @@
             <div style="display:flex;align-items:center;gap:16px;margin-bottom:20px;">
               <h3 class="section-title" style="margin:0;">参数设置</h3>
               <el-select
-                v-model="formForward.shop_id"
+                v-model="formForward.shop_id" @change="formForward.seller_sku = ''"
                 placeholder="选择店铺"
                 style="width: 200px"
               >
@@ -37,7 +37,7 @@
                       style="width: 100%"
                     >
                       <el-option
-                        v-for="item in productList"
+                        v-for="item in productList.filter(p => p.shop_id === Number(formForward.shop_id))"
                         :key="item.seller_sku"
                         :label="item.seller_sku + (item.product_name ? ' - ' + item.product_name : '')"
                         :value="item.seller_sku"
@@ -219,7 +219,7 @@
             <div style="display:flex;align-items:center;gap:16px;margin-bottom:20px;">
               <h3 class="section-title" style="margin:0;">参数设置</h3>
               <el-select
-                v-model="formReverse.shop_id"
+                v-model="formReverse.shop_id" @change="formReverse.seller_sku = ''"
                 placeholder="选择店铺"
                 style="width: 200px"
               >
@@ -243,7 +243,7 @@
                       style="width: 100%"
                     >
                       <el-option
-                        v-for="item in productList"
+                        v-for="item in productList.filter(p => p.shop_id === Number(formReverse.shop_id))"
                         :key="item.seller_sku"
                         :label="item.seller_sku + (item.product_name ? ' - ' + item.product_name : '')"
                         :value="item.seller_sku"

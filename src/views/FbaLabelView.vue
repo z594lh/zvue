@@ -20,9 +20,9 @@
             >
               <el-option
                 v-for="item in productList"
-                :key="item.seller_sku"
-                :label="item.seller_sku + (item.product_name ? ' - ' + item.product_name : '')"
-                :value="item.seller_sku"
+                :key="item.binding_id"
+                :label="item.shop_name + ' · ' + item.seller_sku + (item.product_name ? ' - ' + item.product_name : '')"
+                :value="item.binding_id"
               />
             </el-select>
           </el-form-item>
@@ -184,7 +184,7 @@ export default {
         form.extra_info = ''
         return
       }
-      const product = productList.value.find(item => item.seller_sku === sku)
+      const product = productList.value.find(item => item.binding_id === sku)
       if (product) {
         form.fnsku = product.FNSKU || product.fnsku || ''
         form.sku = product.seller_sku || ''
